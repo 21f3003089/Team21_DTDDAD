@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Creator Compass Complete Flow</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 841mm;
+      height: 1189mm;
+      margin: 0;
+      overflow: hidden;
+      background: #f5f3ee;
+    }
+    main {
+      width: 841mm;
+      height: 1189mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f5f3ee;
+    }
+    img {
+      display: block;
+      width: auto;
+      height: 1180mm;
+      object-fit: contain;
+    }
+    @page {
+      size: 841mm 1189mm;
+      margin: 0;
+    }
+    @media print {
+      html, body, main {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="exports/creator-compass-complete-flow.png" alt="Creator Compass complete product flow">
+  </main>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Creator Compass — Complete User Flow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink:#1e2430; --muted:#6d7280; --paper:#f5f3ee; --surface:#fffdf8;
+      --line:#d9d5cc; --purple:#6757d9; --purple-soft:#ece9ff;
+      --green:#2f8b62; --green-soft:#dff6e9; --orange:#b85f29; --orange-soft:#ffe7d1;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font-family:"DM Sans",sans-serif; }
+    .board { width:2400px; height:6500px; overflow:hidden; padding:76px 84px 100px; background:
+      radial-gradient(circle at 5% 2%,rgba(103,87,217,.12),transparent 18%),
+      radial-gradient(circle at 95% 85%,rgba(47,139,98,.10),transparent 20%), var(--paper); }
+    header { display:flex; justify-content:space-between; gap:80px; align-items:flex-end; margin-bottom:52px; }
+    .eyebrow { color:var(--purple); font:800 14px "Manrope"; text-transform:uppercase; letter-spacing:.13em; }
+    h1 { max-width:1200px; margin:12px 0 16px; font:800 52px/1.04 "Manrope"; letter-spacing:-.045em; }
+    header p { max-width:900px; margin:0; color:var(--muted); font-size:20px; line-height:1.5; }
+    .legend { min-width:410px; padding:22px; border:1px solid var(--line); border-radius:20px; background:rgba(255,253,248,.8); }
+    .legend strong { display:block; margin-bottom:13px; font:700 16px "Manrope"; }
+    .legend-row { display:flex; flex-wrap:wrap; gap:10px; }
+    .pill { display:inline-flex; align-items:center; gap:8px; padding:8px 11px; border-radius:30px; background:white; border:1px solid var(--line); font-size:12px; font-weight:700; }
+    .dot { width:9px; height:9px; border-radius:50%; background:var(--purple); }
+    .dot.green { background:var(--green); } .dot.orange { background:var(--orange); }
+    .phase { margin-top:54px; }
+    .phase-head { display:flex; align-items:center; gap:17px; margin-bottom:24px; }
+    .phase-num { width:42px; height:42px; display:grid; place-items:center; border-radius:14px; background:var(--ink); color:white; font:800 16px "Manrope"; }
+    .phase-title h2 { margin:0 0 3px; font:800 24px "Manrope"; letter-spacing:-.025em; }
+    .phase-title p { margin:0; color:var(--muted); font-size:14px; }
+    .flow-row { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+    .screen-card { width:420px; flex:0 0 420px; padding:13px; border:1px solid var(--line); border-radius:28px; background:var(--surface); box-shadow:0 12px 35px rgba(31,30,47,.08); }
+    .screen-card.core { border:2px solid var(--purple); }
+    .screen-card.support { border:2px solid var(--green); }
+    .screen-card.branch { border:2px solid var(--orange); }
+    .screen-card img { display:block; width:100%; aspect-ratio:390 / 844; object-fit:cover; object-position:top; border-radius:18px; border:1px solid #e3dfd7; }
+    .screen-meta { min-height:94px; padding:15px 10px 5px; }
+    .screen-meta span { display:block; margin-bottom:5px; color:var(--purple); font-size:10px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .screen-card.support .screen-meta span { color:var(--green); }
+    .screen-card.branch .screen-meta span { color:var(--orange); }
+    .screen-meta h3 { margin:0 0 6px; font:800 19px/1.2 "Manrope"; }
+    .screen-meta p { margin:0; color:var(--muted); font-size:13px; line-height:1.4; }
+    .arrow { position:relative; width:44px; flex:0 0 44px; height:2px; background:var(--purple); }
+    .arrow::after { content:""; position:absolute; right:-1px; top:-5px; width:10px; height:10px; border-top:2px solid var(--purple); border-right:2px solid var(--purple); transform:rotate(45deg); }
+    .handoff { height:62px; margin:8px 0 7px 149px; border-left:2px dashed var(--purple); position:relative; }
+    .handoff::after { content:""; position:absolute; left:-6px; bottom:0; width:10px; height:10px; border-right:2px solid var(--purple); border-bottom:2px solid var(--purple); transform:rotate(45deg); }
+    .branch-wrap { margin-top:30px; padding:30px; border:2px dashed #d6cfc2; border-radius:30px; background:rgba(255,253,248,.62); }
+    .branch-label { display:flex; gap:10px; align-items:center; margin-bottom:20px; color:var(--orange); font:800 14px "Manrope"; text-transform:uppercase; letter-spacing:.1em; }
+    .branch-note { margin-left:auto; color:var(--muted); font:500 13px "DM Sans"; text-transform:none; letter-spacing:0; }
+    .return-arrow { display:flex; align-items:center; justify-content:center; width:100%; margin-top:22px; color:var(--orange); font-size:13px; font-weight:800; }
+    .return-arrow::before,.return-arrow::after { content:""; width:36%; height:1px; margin:0 16px; background:var(--orange); }
+    footer { margin-top:62px; padding-top:27px; border-top:1px solid var(--line); display:flex; justify-content:space-between; color:var(--muted); font-size:13px; }
+    @page { size:438mm 1189mm; margin:0; }
+    @media print {
+      html,body {
+        width:438mm; height:1189mm; margin:0; overflow:hidden; background:white;
+        -webkit-print-color-adjust:exact; print-color-adjust:exact;
+      }
+      .board {
+        margin:0;
+        transform:scale(.69);
+        transform-origin:top left;
+      }
+    }
+  </style>
+</head>
+<body>
+<main class="board">
+  <header>
+    <div>
+      <span class="eyebrow">Creator Compass · End-to-end wireframe</span>
+      <h1>From uncertain intention to a confident, repeatable publishing habit.</h1>
+      <p>Five connected capabilities form one complete creator loop. Supporting interventions appear exactly when hesitation, scheduling pressure, or missed momentum occurs.</p>
+    </div>
+    <aside class="legend">
+      <strong>How to read this board</strong>
+      <div class="legend-row">
+        <span class="pill"><i class="dot"></i> Core journey</span>
+        <span class="pill"><i class="dot green"></i> Contextual support</span>
+        <span class="pill"><i class="dot orange"></i> Alternate branch</span>
+      </div>
+    </aside>
+  </header>
+
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">01</span><div class="phase-title"><h2>Understand the creator and make the next step clear</h2><p>Personalized Creator Roadmap</p></div></div>
+    <div class="flow-row">
+      <article class="screen-card core"><img src="flow-screens/01-welcome.png"><div class="screen-meta"><span>Entry</span><h3>Welcome</h3><p>A low-pressure promise focused on action.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/02-onboarding.png"><div class="screen-meta"><span>Personalize</span><h3>Creator onboarding</h3><p>Niche, goal, time, platform, and confidence.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/03-roadmap.png"><div class="screen-meta"><span>Capability 1</span><h3>Weekly roadmap</h3><p>A four-week path with one achievable goal.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/04-home.png"><div class="screen-meta"><span>Daily guidance</span><h3>Today’s action</h3><p>One small, controllable step at a time.</p></div></article>
+    </div>
+  </section>
+
+  <div class="handoff"></div>
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">02</span><div class="phase-title"><h2>Capture authentic source material and discover timely context</h2><p>Idea Vault + image references + Platform Pulse</p></div></div>
+    <div class="flow-row">
+      <article class="screen-card core"><img src="flow-screens/05-idea-vault.png"><div class="screen-meta"><span>Empty state</span><h3>Empty Idea Vault</h3><p>Explain what belongs here and make the first capture easy.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/05b-image-upload.png"><div class="screen-meta"><span>Capture</span><h3>Add thought or image</h3><p>Save text with an optional photo, screenshot, or visual reference.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/05c-vault-populated.png"><div class="screen-meta"><span>Save success</span><h3>Populated Idea Vault</h3><p>Keep authentic inputs reusable and easy to develop.</p></div></article><i class="arrow"></i>
+      <article class="screen-card support"><img src="flow-screens/06-platform-pulse.png"><div class="screen-meta"><span>Contextual support</span><h3>Platform Pulse</h3><p>Relevant trends, keywords, formats, and platform guidance.</p></div></article>
+    </div>
+  </section>
+
+  <div class="handoff"></div>
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">03</span><div class="phase-title"><h2>Shape one direction and fit production around real life</h2><p>Content Generator + Flexible Content Planner</p></div></div>
+    <div class="flow-row">
+      <article class="screen-card core"><img src="flow-screens/07-combine.png"><div class="screen-meta"><span>Direction generated</span><h3>Idea × timely need</h3><p>Retain the creator’s perspective while adding relevant context.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/08-planner.png"><div class="screen-meta"><span>Capability 3</span><h3>Production plan</h3><p>Research, draft, practice, and publish blocks.</p></div></article><i class="arrow"></i>
+      <article class="screen-card support"><img src="flow-screens/09-reschedule.png"><div class="screen-meta"><span>Flexible schedule</span><h3>Reschedule</h3><p>Move a block without abandoning the goal.</p></div></article><i class="arrow"></i>
+      <article class="screen-card support"><img src="flow-screens/10-practice.png"><div class="screen-meta"><span>Contextual support</span><h3>Private practice</h3><p>Rehearse the opening without publishing risk.</p></div></article>
+    </div>
+  </section>
+
+  <div class="handoff"></div>
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">04</span><div class="phase-title"><h2>Improve privately, revise clearly, and publish confidently</h2><p>Confidence Coach + Pre-Publish Content Check</p></div></div>
+    <div class="flow-row">
+      <article class="screen-card support"><img src="flow-screens/11-practice-feedback.png"><div class="screen-meta"><span>Practice success</span><h3>Private feedback</h3><p>Show one strength and one achievable improvement.</p></div></article><i class="arrow"></i>
+      <article class="screen-card branch"><img src="flow-screens/12-check-revise.png"><div class="screen-meta"><span>Capability 5</span><h3>Needs revision</h3><p>A concrete fix before sharing publicly.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/13-check-ready.png"><div class="screen-meta"><span>Re-check</span><h3>Ready to publish</h3><p>Clear, relevant, and easy to act on.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/14-published.png"><div class="screen-meta"><span>Publish success</span><h3>Published</h3><p>Celebrate the completed process and reveal the next step.</p></div></article>
+    </div>
+  </section>
+
+  <div class="handoff"></div>
+  <section class="phase branch-wrap">
+    <div class="phase-head"><span class="phase-num">05</span><div class="phase-title"><h2>Make progress visible and recover gently when momentum breaks</h2><p>Habit Tracker + Recovery Mode</p></div></div>
+    <div class="flow-row">
+      <article class="screen-card core"><img src="flow-screens/15-progress.png"><div class="screen-meta"><span>Growth state</span><h3>Progress and rewards</h3><p>Actions, coins, badges, rhythm, and the next skill mission.</p></div></article><i class="arrow"></i>
+      <article class="screen-card branch"><img src="flow-screens/16-recovery.png"><div class="screen-meta"><span>Missed momentum</span><h3>Recovery Mode</h3><p>Offer a lighter comeback instead of punishment.</p></div></article><i class="arrow"></i>
+      <article class="screen-card branch"><img src="flow-screens/17-lighter-plan.png"><div class="screen-meta"><span>Recovery accepted</span><h3>Lighter production plan</h3><p>Reduce scope, protect the creator rhythm, continue.</p></div></article><i class="arrow"></i>
+      <article class="screen-card core"><img src="flow-screens/04-home.png"><div class="screen-meta"><span>Loop continues</span><h3>Next clear action</h3><p>Return home with achievable work and preserved progress.</p></div></article>
+    </div>
+    <div class="return-arrow">Returns to the same check → publish → progress loop</div>
+  </section>
+
+  <footer><span>Creator Compass · Complete mobile user flow</span><span>Five connected capabilities · nine supporting behaviors · one repeatable loop</span></footer>
+</main>
+</body>
+</html>

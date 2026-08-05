@@ -1,0 +1,126 @@
+name: Deploy to Compute Engine VM
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      start_vm:
+        description: Start the VM if it is stopped
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: creator-compass-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_ZONE: ${{ vars.GCP_ZONE }}
+      GCP_VM_NAME: ${{ vars.GCP_VM_NAME }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+    steps:
+      - name: Check deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in GCP_PROJECT_ID GCP_ZONE GCP_VM_NAME \
+            GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::GitHub environment variable $name is not configured"
+              exit 1
+            fi
+          done
+
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud without a service-account key
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Install gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Ensure VM is running
+        shell: bash
+        env:
+          START_VM: ${{ github.event_name == 'workflow_dispatch' && inputs.start_vm }}
+        run: |
+          set -euo pipefail
+          status="$(gcloud compute instances describe "$GCP_VM_NAME" \
+            --project "$GCP_PROJECT_ID" --zone "$GCP_ZONE" \
+            --format='value(status)')"
+          if [[ "$status" == "TERMINATED" && "$START_VM" == "true" ]]; then
+            gcloud compute instances start "$GCP_VM_NAME" \
+              --project "$GCP_PROJECT_ID" --zone "$GCP_ZONE" --quiet --async
+            for attempt in {1..30}; do
+              status="$(gcloud compute instances describe "$GCP_VM_NAME" \
+                --project "$GCP_PROJECT_ID" --zone "$GCP_ZONE" \
+                --format='value(status)')"
+              [[ "$status" == "RUNNING" ]] && break
+              sleep 5
+            done
+          fi
+          if [[ "$status" != "RUNNING" ]]; then
+            echo "::error::VM status is $status. Start it or dispatch with start_vm enabled."
+            exit 1
+          fi
+
+      - name: Build deployment archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=tar.gz \
+            --output="/tmp/creator-compass-${GITHUB_SHA}.tar.gz" \
+            "$GITHUB_SHA"
+
+      - name: Wait for SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if gcloud compute ssh "$GCP_VM_NAME" \
+              --project "$GCP_PROJECT_ID" --zone "$GCP_ZONE" --quiet \
+              --command="true"; then
+              exit 0
+            fi
+            echo "SSH is not ready yet (attempt $attempt/12)"
+            sleep 10
+          done
+          echo "::error::VM is running, but SSH did not become ready."
+          exit 1
+
+      - name: Upload release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud compute scp \
+            "/tmp/creator-compass-${GITHUB_SHA}.tar.gz" \
+            scripts/deploy-on-vm.sh \
+            "${GCP_VM_NAME}:/tmp/" \
+            --project "$GCP_PROJECT_ID" --zone "$GCP_ZONE" --quiet
+
+      - name: Deploy and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud compute ssh "$GCP_VM_NAME" \
+            --project "$GCP_PROJECT_ID" --zone "$GCP_ZONE" --quiet \
+            --command="sudo bash /tmp/deploy-on-vm.sh '/tmp/creator-compass-${GITHUB_SHA}.tar.gz' '${GITHUB_SHA}'"

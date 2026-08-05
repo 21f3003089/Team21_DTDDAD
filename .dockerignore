@@ -13,3 +13,4 @@ backend/__pycache__
 npm-debug.log*
 *.log
 .DS_Store
+gha-creds-*.json

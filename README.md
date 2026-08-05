@@ -32,6 +32,13 @@ docker compose down
 
 Application data is stored in the named Docker volume `creator-compass-data`, so rebuilding the image does not remove creator progress.
 
+## Deploy to a Google Compute Engine VM
+
+The repository includes a keyless GitHub Actions deployment using Google
+Workload Identity Federation, plus one-time GCP and VM bootstrap scripts. It
+supports deploys on pushes to `main` and manual redeployment after a stopped VM
+is restarted. See [docs/VM_DEPLOYMENT.md](docs/VM_DEPLOYMENT.md).
+
 ### Local development
 
 Run the backend:

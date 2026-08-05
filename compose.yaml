@@ -6,7 +6,7 @@ services:
     ports:
       - "${PORT:-4173}:4173"
     env_file:
-      - backend/.env
+      - "${APP_ENV_FILE:-backend/.env}"
     environment:
       PORT: 4173
     volumes:

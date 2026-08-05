@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+backend/.env
+backend/data/*
+design-reference
+node_modules
+frontend/node_modules
+frontend/dist
+npm-debug.log*
+backend/__pycache__
+.venv
+npm-debug.log*
+*.log
+.DS_Store

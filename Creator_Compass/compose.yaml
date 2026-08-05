@@ -1,0 +1,17 @@
+services:
+  creator-compass:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-4173}:4173"
+    env_file:
+      - backend/.env
+    environment:
+      PORT: 4173
+    volumes:
+      - creator-compass-data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  creator-compass-data:

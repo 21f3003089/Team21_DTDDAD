@@ -28,7 +28,9 @@ from .models import (
     AuthUser,
     GoalSuggestionInput,
     RoadmapTaskUpdate,
+    RoadmapTaskEdit,
     ProjectUpdate,
+    TaskChatInput,
     TaskUpdate,
 )
 from .services import CreatorService
@@ -222,6 +224,38 @@ async def update_roadmap_task(
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
+
+
+@app.patch("/api/roadmap/tasks/{task_id}/details")
+async def edit_roadmap_task(
+    task_id: str, payload: RoadmapTaskEdit, username: str = Depends(require_user)
+):
+    try:
+        return await service.edit_roadmap_task(
+            username, task_id, payload.title, payload.description, payload.estimatedMinutes
+        )
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@app.get("/api/roadmap/tasks/{task_id}/chat")
+async def task_chat_history(task_id: str, username: str = Depends(require_user)):
+    try:
+        return {"messages": await service.task_chat_history(username, task_id)}
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@app.post("/api/roadmap/tasks/{task_id}/chat")
+async def task_chat(
+    task_id: str, payload: TaskChatInput, username: str = Depends(require_user)
+):
+    try:
+        return {"message": await service.send_task_chat(username, task_id, payload)}
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @app.post("/api/ideas")

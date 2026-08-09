@@ -103,6 +103,26 @@ class SqliteStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS task_chat_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL COLLATE NOCASE,
+                    task_id TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+                    text TEXT NOT NULL,
+                    attachment_data TEXT,
+                    attachment_name TEXT,
+                    attachment_mime TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(username) REFERENCES users(username) ON DELETE CASCADE
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS task_chat_by_task "
+                "ON task_chat_messages (username, task_id, id)"
+            )
         self._create_user(seed_username, seed_password)
         self._migrate_legacy_state(seed_username)
 
@@ -187,3 +207,81 @@ class SqliteStore:
             )
         if result.rowcount != 1:
             raise LookupError("User account not found")
+
+    async def list_task_chat(self, username: str, task_id: str) -> list[dict[str, Any]]:
+        async with self._lock:
+            return await asyncio.to_thread(self._list_task_chat, username, task_id)
+
+    async def add_task_chat_message(
+        self,
+        username: str,
+        task_id: str,
+        role: str,
+        text: str,
+        attachment_data: str | None = None,
+        attachment_name: str | None = None,
+        attachment_mime: str | None = None,
+    ) -> dict[str, Any]:
+        async with self._lock:
+            return await asyncio.to_thread(
+                self._add_task_chat_message,
+                username,
+                task_id,
+                role,
+                text,
+                attachment_data,
+                attachment_name,
+                attachment_mime,
+            )
+
+    def _list_task_chat(self, username: str, task_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, role, text, attachment_name, attachment_mime, created_at
+                FROM task_chat_messages
+                WHERE username = ? AND task_id = ?
+                ORDER BY id
+                """,
+                (username, task_id),
+            ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "role": row["role"],
+                "text": row["text"],
+                "attachmentName": row["attachment_name"],
+                "attachmentMime": row["attachment_mime"],
+                "createdAt": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def _add_task_chat_message(
+        self,
+        username: str,
+        task_id: str,
+        role: str,
+        text: str,
+        attachment_data: str | None,
+        attachment_name: str | None,
+        attachment_mime: str | None,
+    ) -> dict[str, Any]:
+        created_at = datetime.utcnow().isoformat() + "Z"
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO task_chat_messages
+                (username, task_id, role, text, attachment_data, attachment_name, attachment_mime, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (username, task_id, role, text, attachment_data, attachment_name, attachment_mime, created_at),
+            )
+        return {
+            "id": cursor.lastrowid,
+            "role": role,
+            "text": text,
+            "attachmentName": attachment_name,
+            "attachmentMime": attachment_mime,
+            "createdAt": created_at,
+        }

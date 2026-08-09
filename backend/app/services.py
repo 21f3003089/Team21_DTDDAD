@@ -16,7 +16,10 @@ from .models import (
     Profile,
     PulseSignal,
     Roadmap,
+    RoadmapTask,
     RoadmapTaskStatus,
+    TaskChatContext,
+    TaskChatInput,
 )
 from .store import SqliteStore
 
@@ -147,6 +150,91 @@ class CreatorService:
             return Roadmap.model_validate(roadmap)
 
         return await self.store.update(username, mutation)
+
+    async def edit_roadmap_task(self, username: str, task_id: str, title: str, description: str, estimated_minutes: int) -> Roadmap:
+        def mutation(state):
+            roadmap = state.get("roadmap")
+            if not roadmap:
+                raise LookupError("Roadmap not found")
+            task = next(
+                (
+                    task
+                    for week in roadmap["weeks"]
+                    for task in week["tasks"]
+                    if task["id"] == task_id
+                ),
+                None,
+            )
+            if not task:
+                raise LookupError("Roadmap task not found")
+            task.update(
+                {
+                    "title": title,
+                    "description": description,
+                    "estimatedMinutes": estimated_minutes,
+                }
+            )
+            state["actions"].append(
+                {"type": "roadmap_task_edited", "taskId": task_id, "at": datetime.now(UTC).isoformat()}
+            )
+            return Roadmap.model_validate(roadmap)
+
+        return await self.store.update(username, mutation)
+
+    async def task_chat_history(self, username: str, task_id: str):
+        await self._task_for_user(username, task_id)
+        return await self.store.list_task_chat(username, task_id)
+
+    async def send_task_chat(self, username: str, task_id: str, payload: TaskChatInput):
+        task, profile = await self._task_for_user(username, task_id)
+        if not payload.text.strip() and not payload.attachment:
+            raise ValueError("Write a message or attach a file first")
+        ensure_safe_user_text(payload.text)
+        media = parse_data_url(payload.attachment.data) if payload.attachment else None
+        attachment_name = payload.attachmentName if media else None
+        attachment_mime = media["mime_type"] if media else None
+        await self.store.add_task_chat_message(
+            username,
+            task_id,
+            "user",
+            payload.text.strip(),
+            payload.attachment.data if payload.attachment else None,
+            attachment_name,
+            attachment_mime,
+        )
+        history = await self.store.list_task_chat(username, task_id)
+        reply = await self.ai.task_chat(
+            TaskChatContext(
+                profile=profile,
+                task=task,
+                messages=history[-12:],
+            ),
+            media,
+        )
+        return await self.store.add_task_chat_message(
+            username, task_id, "assistant", reply.reply
+        )
+
+    async def _task_for_user(self, username: str, task_id: str) -> tuple[RoadmapTask, Profile | None]:
+        state = await self.store.read(username)
+        roadmap = state.get("roadmap")
+        if not roadmap:
+            raise LookupError("Roadmap not found")
+        task = next(
+            (
+                task
+                for week in roadmap["weeks"]
+                for task in week["tasks"]
+                if task["id"] == task_id
+            ),
+            None,
+        )
+        if not task:
+            raise LookupError("Roadmap task not found")
+        return (
+            RoadmapTask.model_validate(task),
+            Profile.model_validate(state["profile"]) if state["profile"] else None,
+        )
 
     async def save_idea(
         self, username: str, text: str, media_data: str | None, source: str = "creator"

@@ -33,6 +33,8 @@ from app.models import (
     PrePublishResult,
     Profile,
     RoadmapDraft,
+    TaskChatContext,
+    TaskChatReply,
 )
 from . import prompts, schemas
 
@@ -131,6 +133,11 @@ class AIProvider(ABC):
 
     @abstractmethod
     async def check_content(self, context: PrePublishContext) -> PrePublishResult: ...
+
+    @abstractmethod
+    async def task_chat(
+        self, context: TaskChatContext, media: dict[str, str] | None
+    ) -> TaskChatReply: ...
 
 
 class JsonFeatureProvider(AIProvider):
@@ -376,4 +383,11 @@ class JsonFeatureProvider(AIProvider):
     async def check_content(self, context: PrePublishContext) -> PrePublishResult:
         return await self._generate(
             "check_content", prompts.prepublish(context), schemas.PREPUBLISH, PrePublishResult
+        )
+
+    async def task_chat(
+        self, context: TaskChatContext, media: dict[str, str] | None
+    ) -> TaskChatReply:
+        return await self._generate(
+            "task_chat", prompts.task_chat(context), schemas.TASK_CHAT, TaskChatReply, media
         )

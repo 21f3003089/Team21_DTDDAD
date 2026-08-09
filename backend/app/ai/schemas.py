@@ -279,3 +279,9 @@ PREPUBLISH = {
         "safetyNote": {"type": "STRING"},
     },
 }
+
+TASK_CHAT = {
+    "type": "OBJECT",
+    "required": ["reply"],
+    "properties": {"reply": {"type": "STRING"}},
+}

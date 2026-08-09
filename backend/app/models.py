@@ -231,6 +231,25 @@ class PrePublishContext(BaseModel):
     draft: str
 
 
+class TaskChatMessage(BaseModel):
+    id: int
+    role: str
+    text: str
+    attachmentName: str | None = None
+    attachmentMime: str | None = None
+    createdAt: str
+
+
+class TaskChatContext(BaseModel):
+    profile: Profile | None
+    task: RoadmapTask
+    messages: list[TaskChatMessage]
+
+
+class TaskChatReply(BaseModel):
+    reply: str = Field(min_length=1, max_length=4000)
+
+
 class MediaInput(BaseModel):
     data: str = Field(max_length=20_000_000)
 
@@ -269,6 +288,18 @@ class TaskUpdate(BaseModel):
 
 class RoadmapTaskUpdate(BaseModel):
     completed: bool
+
+
+class RoadmapTaskEdit(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    description: str = Field(min_length=3, max_length=300)
+    estimatedMinutes: int = Field(ge=5, le=480)
+
+
+class TaskChatInput(BaseModel):
+    text: str = Field(default="", max_length=6000)
+    attachment: MediaInput | None = None
+    attachmentName: str | None = Field(default=None, max_length=255)
 
 
 class ProjectUpdate(BaseModel):

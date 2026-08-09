@@ -19,6 +19,7 @@ export interface RoadmapTask {
   completionMode: CompletionMode; estimatedMinutes: number; required: boolean;
   status: RoadmapTaskStatus; completedAt: string | null;
 }
+export interface TaskChatMessage { id: number; role: "user" | "assistant"; text: string; attachmentName?: string | null; attachmentMime?: string | null; createdAt: string }
 export interface RoadmapWeek { id: string; week: number; title: string; outcome: string; unlocked: boolean; tasks: RoadmapTask[] }
 export interface Roadmap { id: string; title: string; summary: string; createdAt: string; weeks: RoadmapWeek[] }
 export interface AuthUser { username: string }

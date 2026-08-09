@@ -1,6 +1,6 @@
 import type {
   Connection, CreatorState, Direction, IdeaRecord, IdeaStatus, PlatformPulse,
-  AuthUser, GoalSuggestionSet, PracticeRecord, PrePublishResult, Profile, Project, PulseSignal, Rewards, Roadmap,
+   AuthUser, GoalSuggestionSet, PracticeRecord, PrePublishResult, Profile, Project, PulseSignal, Rewards, Roadmap, TaskChatMessage,
 } from "../types";
 
 interface RequestOptions { method?: string; headers?: Record<string, string>; body?: unknown }
@@ -29,6 +29,11 @@ export const api = {
     request<GoalSuggestionSet>("/onboarding/goal-suggestions", { method: "POST", body: profile }),
   updateRoadmapTask: (taskId: string, completed: boolean) =>
     request<Roadmap>(`/roadmap/tasks/${taskId}`, { method: "PATCH", body: { completed } }),
+  editRoadmapTask: (taskId: string, input: { title: string; description: string; estimatedMinutes: number }) =>
+    request<Roadmap>(`/roadmap/tasks/${taskId}/details`, { method: "PATCH", body: input }),
+  taskChatHistory: (taskId: string) => request<{messages: TaskChatMessage[]}>(`/roadmap/tasks/${taskId}/chat`),
+  sendTaskChat: (taskId: string, input: { text: string; attachment?: {data: string} | null; attachmentName?: string | null }) =>
+    request<{message: TaskChatMessage}>(`/roadmap/tasks/${taskId}/chat`, { method: "POST", body: input }),
   saveIdea: (input: {text: string; media: {data: string} | null}) => request<IdeaRecord>("/ideas", { method: "POST", body: input }),
   updateIdea: (ideaId: string, status: IdeaStatus) => request<IdeaRecord>(`/ideas/${ideaId}`, { method: "PATCH", body: { status } }),
   pulse: () => request<PlatformPulse>("/pulse", { method: "POST" }),

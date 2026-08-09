@@ -15,11 +15,16 @@ export function useAuth() {
     setUser(authenticated);
   }
 
+  async function register(username: string, password: string) {
+    const authenticated = await api.register(username, password);
+    setUser(authenticated);
+  }
+
   async function logout() {
     await api.logout();
     localStorage.removeItem("creator-view");
     setUser(null);
   }
 
-  return { user, loading, login, logout };
+  return { user, loading, login, register, logout };
 }

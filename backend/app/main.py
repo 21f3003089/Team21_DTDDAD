@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import logging
-import secrets
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,6 +24,7 @@ from .models import (
     PrePublishContext,
     Profile,
     LoginInput,
+    RegistrationInput,
     AuthUser,
     GoalSuggestionInput,
     RoadmapTaskUpdate,
@@ -32,12 +32,17 @@ from .models import (
     TaskUpdate,
 )
 from .services import CreatorService
-from .store import JsonStore
+from .store import SqliteStore
 
 settings = get_settings()
 configure_logging(settings.log_level)
 logger = logging.getLogger("app.api")
-store = JsonStore(settings.data_file)
+store = SqliteStore(
+    settings.database_file,
+    settings.data_file,
+    settings.auth_username,
+    settings.auth_password,
+)
 ai = create_ai_provider(settings)
 service = CreatorService(store, ai)
 app = FastAPI(title="Creator Compass API", version="1.0.0")
@@ -51,7 +56,7 @@ logger.info(
 
 @app.middleware("http")
 async def authenticated_api(request, call_next):
-    public = {"/api/health", "/api/auth/login"}
+    public = {"/api/health", "/api/auth/login", "/api/auth/register"}
     if request.url.path.startswith("/api/") and request.url.path not in public:
         if request.url.path == "/api/auth/logout":
             return await call_next(request)
@@ -147,11 +152,24 @@ async def health():
 
 @app.post("/api/auth/login", response_model=AuthUser)
 async def login(payload: LoginInput, response: Response):
-    valid = secrets.compare_digest(payload.username, settings.auth_username) and secrets.compare_digest(
-        payload.password, settings.auth_password
-    )
-    if not valid:
+    if not await store.verify_user(payload.username, payload.password):
         raise HTTPException(401, "Incorrect username or password")
+    response.set_cookie(
+        COOKIE_NAME,
+        create_session(payload.username),
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=False,
+    )
+    return AuthUser(username=payload.username)
+
+
+@app.post("/api/auth/register", response_model=AuthUser, status_code=201)
+async def register(payload: RegistrationInput, response: Response):
+    created = await store.register_user(payload.username, payload.password)
+    if not created:
+        raise HTTPException(409, "That username is already taken")
     response.set_cookie(
         COOKIE_NAME,
         create_session(payload.username),
@@ -174,14 +192,14 @@ async def logout(response: Response):
 
 
 @app.get("/api/state")
-async def state(_: str = Depends(require_user)):
-    return await store.read()
+async def state(username: str = Depends(require_user)):
+    return await store.read(username)
 
 
 @app.put("/api/profile")
-async def profile(payload: Profile, _: str = Depends(require_user)):
+async def profile(payload: Profile, username: str = Depends(require_user)):
     try:
-        return await service.save_profile(payload)
+        return await service.save_profile(username, payload)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
 
@@ -196,10 +214,10 @@ async def goal_suggestions(
 
 @app.patch("/api/roadmap/tasks/{task_id}")
 async def update_roadmap_task(
-    task_id: str, payload: RoadmapTaskUpdate, _: str = Depends(require_user)
+    task_id: str, payload: RoadmapTaskUpdate, username: str = Depends(require_user)
 ):
     try:
-        return await service.update_roadmap_task(task_id, payload.completed)
+        return await service.update_roadmap_task(username, task_id, payload.completed)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
@@ -207,37 +225,37 @@ async def update_roadmap_task(
 
 
 @app.post("/api/ideas")
-async def ideas(payload: IdeaInput):
+async def ideas(payload: IdeaInput, username: str = Depends(require_user)):
     if not payload.text.strip() and not payload.media:
         raise HTTPException(400, "Add a note or image first")
-    return await service.save_idea(payload.text, payload.media.data if payload.media else None)
+    return await service.save_idea(username, payload.text, payload.media.data if payload.media else None)
 
 
 @app.post("/api/content/generate")
-async def content(payload: ContentInput):
-    return await service.generate_directions(payload.idea, payload.signal)
+async def content(payload: ContentInput, username: str = Depends(require_user)):
+    return await service.generate_directions(username, payload.idea, payload.signal)
 
 
 @app.post("/api/plans")
-async def plans(payload: PlanInput):
+async def plans(payload: PlanInput, username: str = Depends(require_user)):
     try:
-        return await service.create_plan(payload.direction)
+        return await service.create_plan(username, payload.direction)
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
 
 
 @app.patch("/api/projects/{project_id}/tasks/{task_id}")
-async def update_task(project_id: str, task_id: str, payload: TaskUpdate):
+async def update_task(project_id: str, task_id: str, payload: TaskUpdate, username: str = Depends(require_user)):
     try:
-        return await service.update_task(project_id, task_id, payload.done)
+        return await service.update_task(username, project_id, task_id, payload.done)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
 
 
 @app.patch("/api/projects/{project_id}")
-async def update_project(project_id: str, payload: ProjectUpdate):
+async def update_project(project_id: str, payload: ProjectUpdate, username: str = Depends(require_user)):
     try:
-        return await service.update_project(project_id, payload.status, payload.focused)
+        return await service.update_project(username, project_id, payload.status, payload.focused)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
@@ -245,19 +263,19 @@ async def update_project(project_id: str, payload: ProjectUpdate):
 
 
 @app.post("/api/pulse")
-async def pulse():
-    return await service.platform_pulse()
+async def pulse(username: str = Depends(require_user)):
+    return await service.platform_pulse(username)
 
 
 @app.post("/api/opportunities/save")
-async def save_opportunity(payload: OpportunitySaveInput):
-    return await service.save_opportunity(payload.signal)
+async def save_opportunity(payload: OpportunitySaveInput, username: str = Depends(require_user)):
+    return await service.save_opportunity(username, payload.signal)
 
 
 @app.patch("/api/ideas/{idea_id}")
-async def update_idea(idea_id: str, payload: IdeaUpdate):
+async def update_idea(idea_id: str, payload: IdeaUpdate, username: str = Depends(require_user)):
     try:
-        return await service.update_idea(idea_id, payload.status)
+        return await service.update_idea(username, idea_id, payload.status)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
@@ -265,14 +283,14 @@ async def update_idea(idea_id: str, payload: IdeaUpdate):
 
 
 @app.post("/api/practice")
-async def practice(payload: PracticeInput):
-    return await service.analyze_practice(payload.media.data)
+async def practice(payload: PracticeInput, username: str = Depends(require_user)):
+    return await service.analyze_practice(username, payload.media.data)
 
 
 @app.post("/api/prepublish")
-async def prepublish(payload: PrePublishInput):
+async def prepublish(payload: PrePublishInput, username: str = Depends(require_user)):
     ensure_safe_user_text(payload.text)
-    current = await store.read()
+    current = await store.read(username)
     return await ai.check_content(
         PrePublishContext(
             profile=Profile.model_validate(current["profile"]) if current["profile"] else None,
@@ -283,14 +301,14 @@ async def prepublish(payload: PrePublishInput):
 
 
 @app.post("/api/actions")
-async def actions(payload: ActionInput):
-    rewards = await service.publish(payload.model_dump(by_alias=True))
+async def actions(payload: ActionInput, username: str = Depends(require_user)):
+    rewards = await service.publish(username, payload.model_dump(by_alias=True))
     return {"rewards": rewards}
 
 
 @app.post("/api/reset")
-async def reset():
-    return await store.reset()
+async def reset(username: str = Depends(require_user)):
+    return await store.reset(username)
 
 
 frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"

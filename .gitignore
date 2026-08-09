@@ -1,6 +1,10 @@
 .env
 backend/data/db.json
+backend/data/*.db
+backend/data/*.db-shm
+backend/data/*.db-wal
 *.log
+__pycache__/
 .DS_Store
 gha-creds-*.json
 frontend/node_modules/

@@ -21,7 +21,7 @@ export default function App() {
   const [view, setView] = useState<View>(stored || "welcome");
   const navigate = (next: View) => { setView(next); localStorage.setItem("creator-view", next); };
   if (auth.loading || (auth.user && loading)) return <LoadingScreen />;
-  if (!auth.user) return <Login onLogin={auth.login} />;
+  if (!auth.user) return <Login onLogin={auth.login} onRegister={auth.register} />;
   if (view === "welcome") return <Welcome onStart={() => navigate(data.profile ? "home" : "onboarding")} />;
   if (!data.profile || !data.roadmap || view === "onboarding") return <Onboarding onComplete={({ profile, roadmap }) => { merge({ profile, roadmap }); navigate("roadmap"); }} />;
 

@@ -18,7 +18,7 @@ from .models import (
     Roadmap,
     RoadmapTaskStatus,
 )
-from .store import JsonStore
+from .store import SqliteStore
 
 
 def new_id(prefix: str) -> str:
@@ -26,11 +26,11 @@ def new_id(prefix: str) -> str:
 
 
 class CreatorService:
-    def __init__(self, store: JsonStore, ai: AIProvider):
+    def __init__(self, store: SqliteStore, ai: AIProvider):
         self.store = store
         self.ai = ai
 
-    async def save_profile(self, profile: Profile):
+    async def save_profile(self, username: str, profile: Profile):
         ensure_safe_user_text(
             profile.niche,
             profile.level,
@@ -81,6 +81,7 @@ class CreatorService:
             }
         )
         await self.store.update(
+            username,
             lambda state: state.update(
                 # mode="json" turns createdAt/completedAt into ISO strings, matching
                 # how every other record in the store is persisted.
@@ -89,7 +90,7 @@ class CreatorService:
         )
         return {"profile": profile, "roadmap": roadmap}
 
-    async def update_roadmap_task(self, task_id: str, completed: bool) -> Roadmap:
+    async def update_roadmap_task(self, username: str, task_id: str, completed: bool) -> Roadmap:
         def apply_unlock_rules(roadmap):
             previous_week_complete = True
             for week in roadmap["weeks"]:
@@ -145,10 +146,10 @@ class CreatorService:
             )
             return Roadmap.model_validate(roadmap)
 
-        return await self.store.update(mutation)
+        return await self.store.update(username, mutation)
 
     async def save_idea(
-        self, text: str, media_data: str | None, source: str = "creator"
+        self, username: str, text: str, media_data: str | None, source: str = "creator"
     ) -> IdeaRecord:
         ensure_safe_user_text(text)
         media = parse_data_url(media_data) if media_data else None
@@ -167,7 +168,7 @@ class CreatorService:
             state["rewards"].setdefault("coinHistory", []).insert(
                 0, {"label": f"Saved idea: {analysis.title}", "amount": 5, "type": "idea", "at": datetime.now(UTC).isoformat()}
             )
-        await self.store.update(mutation)
+        await self.store.update(username, mutation)
         return idea
 
     @staticmethod
@@ -179,9 +180,9 @@ class CreatorService:
         )
 
     async def generate_directions(
-        self, idea: IdeaRecord, signal: PulseSignal | None = None
+        self, username: str, idea: IdeaRecord, signal: PulseSignal | None = None
     ):
-        state = await self.store.read()
+        state = await self.store.read(username)
         active, covered = self._idea_context(state)
         return await self.ai.generate_content(
             ContentContext(
@@ -193,8 +194,8 @@ class CreatorService:
             )
         )
 
-    async def create_plan(self, direction: Direction):
-        state = await self.store.read()
+    async def create_plan(self, username: str, direction: Direction):
+        state = await self.store.read(username)
         generated = await self.ai.generate_plan(
             PlanContext(
                 profile=Profile.model_validate(state["profile"]) if state["profile"] else None,
@@ -208,8 +209,8 @@ class CreatorService:
             "createdAt": datetime.now(UTC).isoformat(),
             "status": "active",
             "tasks": [
-                {**task, "id": new_id("task"), "done": False}
-                for index, task in enumerate(generated["tasks"])
+                {**task.model_dump(), "id": new_id("task"), "done": False}
+                for task in generated.tasks
             ],
         }
         def save(current):
@@ -220,11 +221,11 @@ class CreatorService:
             if not current.get("focusProjectId"):
                 current["focusProjectId"] = project["id"]
 
-        await self.store.update(save)
+        await self.store.update(username, save)
         return project
 
-    async def platform_pulse(self):
-        state = await self.store.read()
+    async def platform_pulse(self, username: str):
+        state = await self.store.read(username)
         active, covered = self._idea_context(state)
         return await self.ai.platform_pulse(
             CreatorContext(
@@ -234,7 +235,7 @@ class CreatorService:
             )
         )
 
-    async def save_opportunity(self, signal: PulseSignal) -> IdeaRecord:
+    async def save_opportunity(self, username: str, signal: PulseSignal) -> IdeaRecord:
         note = (
             f"Platform opportunity: {signal.title}\n"
             f"Why it fits: {signal.why}\n"
@@ -259,10 +260,10 @@ class CreatorService:
             state["rewards"].setdefault("coinHistory", []).insert(
                 0, {"label": f"Saved opportunity: {signal.title}", "amount": 5, "type": "idea", "at": datetime.now(UTC).isoformat()}
             )
-        await self.store.update(mutation)
+        await self.store.update(username, mutation)
         return idea
 
-    async def update_idea(self, idea_id: str, status: str):
+    async def update_idea(self, username: str, idea_id: str, status: str):
         if status not in {"active", "covered", "archived"}:
             raise ValueError("Invalid idea status")
         def mutation(state):
@@ -274,9 +275,9 @@ class CreatorService:
                 {"type": f"idea_{status}", "ideaId": idea_id, "at": datetime.now(UTC).isoformat()}
             )
             return IdeaRecord.model_validate(idea)
-        return await self.store.update(mutation)
+        return await self.store.update(username, mutation)
 
-    async def update_task(self, project_id: str, task_id: str, done: bool):
+    async def update_task(self, username: str, project_id: str, task_id: str, done: bool):
         def mutation(state):
             project = next((item for item in state["projects"] if item["id"] == project_id), None)
             if not project:
@@ -303,9 +304,9 @@ class CreatorService:
             )
             return {"project": project, "rewards": state["rewards"]}
 
-        return await self.store.update(mutation)
+        return await self.store.update(username, mutation)
 
-    async def update_project(self, project_id: str, status: str | None, focused: bool | None):
+    async def update_project(self, username: str, project_id: str, status: str | None, focused: bool | None):
         def mutation(state):
             project = next((item for item in state["projects"] if item["id"] == project_id), None)
             if not project:
@@ -326,19 +327,19 @@ class CreatorService:
                 state["focusProjectId"] = project_id
             return {"project": project, "focusProjectId": state.get("focusProjectId")}
 
-        return await self.store.update(mutation)
+        return await self.store.update(username, mutation)
 
-    async def analyze_practice(self, media_data: str):
+    async def analyze_practice(self, username: str, media_data: str):
         feedback = await self.ai.analyze_practice(parse_data_url(media_data))
         practice = {
             "id": new_id("practice"),
             "createdAt": datetime.now(UTC).isoformat(),
             "feedback": feedback.model_dump(),
         }
-        await self.store.update(lambda state: state["practices"].insert(0, practice))
+        await self.store.update(username, lambda state: state["practices"].insert(0, practice))
         return practice
 
-    async def publish(self, payload: dict[str, Any]):
+    async def publish(self, username: str, payload: dict[str, Any]):
         def mutation(state):
             state["actions"].append({**payload, "at": datetime.now(UTC).isoformat()})
             if payload["type"] == "published":
@@ -351,4 +352,4 @@ class CreatorService:
                 )
             return state["rewards"]
 
-        return await self.store.update(mutation)
+        return await self.store.update(username, mutation)

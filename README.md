@@ -32,6 +32,15 @@ docker compose down
 
 Application data is stored in the named Docker volume `creator-compass-data`, so rebuilding the image does not remove creator progress.
 
+## Accounts and SQLite data
+
+Creator Compass uses SQLite at `backend/data/creator_compass.db`. Each account has its own profile, roadmap, ideas, projects, practice feedback, and rewards; one creator cannot see another creator's state.
+
+- The username and password in `backend/.env` create the initial `creator` account the first time the database starts.
+- Test participants can choose **New here? Create an account** on the sign-in screen. Usernames may contain letters, numbers, `.`, `_`, and `-`; passwords must have at least eight characters.
+- An existing legacy `backend/data/db.json` file is imported once into the initial creator account, so prior demo data is retained.
+- SQLite is kept inside the Docker volume. To reset every test account and all application data, stop Docker and remove the `creator-compass-data` volume deliberately.
+
 ## Deploy to a Google Compute Engine VM
 
 The repository includes a keyless GitHub Actions deployment using Google
@@ -105,7 +114,7 @@ React frontend
 FastAPI backend
    ├── API routes and validation models
    ├── CreatorService orchestration
-   ├── JSON store (replaceable with a database)
+   ├── SQLite user accounts and per-creator state
    └── AIProvider interface
         └── GeminiProvider
 ```

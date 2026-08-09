@@ -19,6 +19,8 @@ export const api = {
   me: () => request<AuthUser>("/auth/me"),
   login: (username: string, password: string) =>
     request<AuthUser>("/auth/login", { method: "POST", body: { username, password } }),
+  register: (username: string, password: string) =>
+    request<AuthUser>("/auth/register", { method: "POST", body: { username, password } }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   state: () => request<CreatorState>("/state"),
   health: () => request<Connection>("/health"),

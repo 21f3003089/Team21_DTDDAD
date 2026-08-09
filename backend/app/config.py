@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     port: int = 4173
     ai_provider: str = "gemini"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.6-flash"
     # Small, free-tier model for the cheap JSON calls (goal ideas, goal validation).
     fast_model: str = "gemini-3.5-flash-lite"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     groq_vision_model: str = ""
     groq_transcription_model: str = "whisper-large-v3-turbo"
     data_file: Path = Path(__file__).resolve().parents[1] / "data" / "db.json"
+    database_file: Path = Path(__file__).resolve().parents[1] / "data" / "creator_compass.db"
     auth_username: str = "creator"
     auth_password: str = "creator-compass"
     session_secret: str = "change-this-demo-session-secret"

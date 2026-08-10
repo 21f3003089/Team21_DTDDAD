@@ -1,5 +1,6 @@
 import { LoaderCircle, X } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { CreatorBot } from "./CreatorBot";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode; variant?: "primary" | "secondary" | "dark" | "light" | "ghost" | "danger";
@@ -42,5 +43,5 @@ export function ErrorBanner({ message, onClose }: {message?: string; onClose?: (
 }
 
 export function LoadingScreen() {
-  return <div className="loading-screen"><LoaderCircle className="spin" /><p>Opening your workspace…</p></div>;
+  return <div className="loading-screen"><div className="loading-bot"><CreatorBot mood="planning" /></div><span className="loading-kicker">Creator Compass</span><p>Opening your workspace<span className="loading-dots" aria-hidden="true"><i /><i /><i /></span></p><div className="loading-track" aria-hidden="true"><i /></div></div>;
 }

@@ -19,7 +19,14 @@ export default function App() {
   const { data, merge, loading, connection } = useCreatorData(Boolean(auth.user));
   const stored = localStorage.getItem("creator-view") as View | null;
   const [view, setView] = useState<View>(stored || "welcome");
-  const navigate = (next: View) => { setView(next); localStorage.setItem("creator-view", next); };
+  const navigate = (next: View) => {
+    if (next === view) return;
+    const update = () => { setView(next); localStorage.setItem("creator-view", next); };
+    const motionSafe = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const transitionDocument = document as Document & { startViewTransition?: (callback: () => void) => unknown };
+    if (motionSafe && transitionDocument.startViewTransition) transitionDocument.startViewTransition(update);
+    else update();
+  };
   if (auth.loading || (auth.user && loading)) return <LoadingScreen />;
   if (!auth.user) return <Login onLogin={auth.login} />;
   if (view === "welcome") return <Welcome onStart={() => navigate(data.profile ? "home" : "onboarding")} />;

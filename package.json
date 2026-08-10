@@ -9,6 +9,8 @@
     "frontend:build": "npm --prefix frontend run build",
     "backend:dev": "uvicorn app.main:app --app-dir backend --reload --port 4173",
     "dev": "echo 'Run npm run backend:dev and npm run frontend:dev in separate terminals'",
-    "docker": "docker compose up --build"
+    "docker": "docker compose up --build",
+    "docker:dev": "docker compose -f compose.dev.yaml up --build",
+    "docker:dev:down": "docker compose -f compose.dev.yaml down"
   }
 }

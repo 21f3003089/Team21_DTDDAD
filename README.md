@@ -30,6 +30,20 @@ Stop it with:
 docker compose down
 ```
 
+For development with automatic frontend hot-module replacement and backend
+reloads, run:
+
+```bash
+npm run docker:dev
+```
+
+Open `http://localhost:5173`. React updates appear immediately after frontend
+edits, and Uvicorn restarts automatically after backend Python edits. The first
+run builds the two development images; ordinary source changes do not require a
+rebuild. Restart after changing `backend/.env`, and rebuild only when package or
+requirements files change. Stop the development stack with
+`npm run docker:dev:down`.
+
 Application data is stored in the named Docker volume `creator-compass-data`, so rebuilding the image does not remove creator progress.
 
 ## Deploy to a Google Compute Engine VM

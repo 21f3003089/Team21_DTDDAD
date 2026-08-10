@@ -229,7 +229,7 @@ async def plans(payload: PlanInput):
 @app.patch("/api/projects/{project_id}/tasks/{task_id}")
 async def update_task(project_id: str, task_id: str, payload: TaskUpdate):
     try:
-        return await service.update_task(project_id, task_id, payload.done)
+        return await service.update_task(project_id, task_id, payload)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
 
@@ -237,7 +237,7 @@ async def update_task(project_id: str, task_id: str, payload: TaskUpdate):
 @app.patch("/api/projects/{project_id}")
 async def update_project(project_id: str, payload: ProjectUpdate):
     try:
-        return await service.update_project(project_id, payload.status, payload.focused)
+        return await service.update_project(project_id, payload.status, payload.focused, payload.publishTarget, "publishTarget" in payload.model_fields_set)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
     except ValueError as error:

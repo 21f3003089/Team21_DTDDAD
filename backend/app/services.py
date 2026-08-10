@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -201,16 +201,26 @@ class CreatorService:
                 direction=direction,
             )
         )
+        cursor = date.today()
+        weekday_lookup = {name.lower(): index for index, name in enumerate(("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))}
+        tasks = []
+        for task in generated.tasks:
+            task_data = task.model_dump()
+            target = weekday_lookup.get(task.day.strip().split(",", 1)[0].lower())
+            scheduled_date = None
+            if target is not None:
+                scheduled_date = cursor + timedelta(days=(target - cursor.weekday()) % 7)
+                cursor = scheduled_date
+            tasks.append({**task_data, "id": new_id("task"), "done": False, "scheduledDate": scheduled_date, "scheduledTime": None})
+        dated = [task["scheduledDate"] for task in tasks if task["scheduledDate"]]
         project = {
             **generated.model_dump(),
             "id": new_id("project"),
             "direction": direction.model_dump(),
             "createdAt": datetime.now(UTC).isoformat(),
             "status": "active",
-            "tasks": [
-                {**task, "id": new_id("task"), "done": False}
-                for index, task in enumerate(generated["tasks"])
-            ],
+            "publishTarget": max(dated) if dated else None,
+            "tasks": tasks,
         }
         def save(current):
             active = [item for item in current["projects"] if item.get("status", "active") == "active"]
@@ -276,7 +286,7 @@ class CreatorService:
             return IdeaRecord.model_validate(idea)
         return await self.store.update(mutation)
 
-    async def update_task(self, project_id: str, task_id: str, done: bool):
+    async def update_task(self, project_id: str, task_id: str, payload):
         def mutation(state):
             project = next((item for item in state["projects"] if item["id"] == project_id), None)
             if not project:
@@ -284,28 +294,22 @@ class CreatorService:
             task = next((item for item in project["tasks"] if item["id"] == task_id), None)
             if not task:
                 raise LookupError("Task not found")
-            if task.get("done", False) == done:
-                return {"project": project, "rewards": state["rewards"]}
-            task["done"] = done
-            amount = 10 if done else -10
-            state["rewards"]["coins"] = max(0, state["rewards"]["coins"] + amount)
-            state["rewards"].setdefault("coinHistory", []).insert(
-                0,
-                {
-                    "label": task["title"],
-                    "amount": amount,
-                    "type": "task",
-                    "at": datetime.now(UTC).isoformat(),
-                },
-            )
-            state["actions"].append(
-                {"type": "task_completed" if done else "task_reopened", "at": datetime.now(UTC).isoformat()}
-            )
+            if payload.done is not None and task.get("done", False) != payload.done:
+                task["done"] = payload.done
+                amount = 10 if payload.done else -10
+                state["rewards"]["coins"] = max(0, state["rewards"]["coins"] + amount)
+                state["rewards"].setdefault("coinHistory", []).insert(0, {"label": task["title"], "amount": amount, "type": "task", "at": datetime.now(UTC).isoformat()})
+                state["actions"].append({"type": "task_completed" if payload.done else "task_reopened", "at": datetime.now(UTC).isoformat()})
+            fields_set = payload.model_fields_set
+            if "scheduledDate" in fields_set:
+                task["scheduledDate"] = payload.scheduledDate.isoformat() if payload.scheduledDate else None
+            if "scheduledTime" in fields_set:
+                task["scheduledTime"] = payload.scheduledTime.strftime("%H:%M") if payload.scheduledTime else None
             return {"project": project, "rewards": state["rewards"]}
 
         return await self.store.update(mutation)
 
-    async def update_project(self, project_id: str, status: str | None, focused: bool | None):
+    async def update_project(self, project_id: str, status: str | None, focused: bool | None, publish_target: date | None = None, update_publish_target: bool = False):
         def mutation(state):
             project = next((item for item in state["projects"] if item["id"] == project_id), None)
             if not project:
@@ -324,6 +328,8 @@ class CreatorService:
                 if project.get("status", "active") != "active":
                     project["status"] = "active"
                 state["focusProjectId"] = project_id
+            if update_publish_target:
+                project["publishTarget"] = publish_target.isoformat() if publish_target else None
             return {"project": project, "focusProjectId": state.get("focusProjectId")}
 
         return await self.store.update(mutation)

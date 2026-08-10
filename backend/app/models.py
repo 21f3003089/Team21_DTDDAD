@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import Annotated
 from pydantic import BaseModel, Field, model_validator
@@ -155,6 +155,8 @@ class PlanTask(BaseModel):
     day: str
     type: str
     done: bool = False
+    scheduledDate: date | None = None
+    scheduledTime: time | None = None
 
 
 class GeneratedPlan(BaseModel):
@@ -259,7 +261,9 @@ class ActionInput(BaseModel):
 
 
 class TaskUpdate(BaseModel):
-    done: bool
+    done: bool | None = None
+    scheduledDate: date | None = None
+    scheduledTime: time | None = None
 
 
 class RoadmapTaskUpdate(BaseModel):
@@ -269,6 +273,7 @@ class RoadmapTaskUpdate(BaseModel):
 class ProjectUpdate(BaseModel):
     status: str | None = None
     focused: bool | None = None
+    publishTarget: date | None = None
 
 
 class IdeaUpdate(BaseModel):

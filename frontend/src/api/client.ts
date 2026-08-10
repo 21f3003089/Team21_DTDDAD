@@ -33,9 +33,9 @@ export const api = {
   saveOpportunity: (signal: PulseSignal) => request<IdeaRecord>("/opportunities/save", { method: "POST", body: { signal } }),
   directions: (input: {idea: IdeaRecord; signal?: PulseSignal | null}) => request<{directions: Direction[]}>("/content/generate", { method: "POST", body: input }),
   createPlan: (direction: Direction) => request<Project>("/plans", { method: "POST", body: { direction } }),
-  updateTask: (projectId: string, taskId: string, done: boolean) =>
-    request<{project: Project; rewards: Rewards}>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: { done } }),
-  updateProject: (projectId: string, patch: {status?: string; focused?: boolean}) =>
+  updateTask: (projectId: string, taskId: string, patch: {done?: boolean; scheduledDate?: string | null; scheduledTime?: string | null}) =>
+    request<{project: Project; rewards: Rewards}>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: patch }),
+  updateProject: (projectId: string, patch: {status?: string; focused?: boolean; publishTarget?: string | null}) =>
     request<{project: Project; focusProjectId: string | null}>(`/projects/${projectId}`, { method: "PATCH", body: patch }),
   practice: (data: string) => request<PracticeRecord>("/practice", { method: "POST", body: { media: { data } } }),
   prepublish: (text: string, direction: Direction) =>

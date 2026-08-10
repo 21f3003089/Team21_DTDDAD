@@ -1,5 +1,6 @@
 import { Check, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CreatorBot } from "./CreatorBot";
 
 const stages = [
   { after: 0, label: "Checking your direction", detail: "Making sure your niche and goal belong together." },
@@ -22,11 +23,7 @@ export function RoadmapBuildOverlay() {
       <div className="builder-scene" aria-hidden="true">
         <span className="builder-spark builder-spark--one"><Sparkles /></span>
         <span className="builder-spark builder-spark--two"><Sparkles /></span>
-        <div className="builder-character">
-          <span className="builder-character__face"><i /><i /><b /></span>
-          <span className="builder-character__body" />
-          <span className="builder-character__shadow" />
-        </div>
+        <div className="builder-character"><CreatorBot mood="planning" /></div>
         <span className="builder-card builder-card--one"><Check size={13} /> Goal</span>
         <span className="builder-card builder-card--two"><Check size={13} /> Time</span>
       </div>

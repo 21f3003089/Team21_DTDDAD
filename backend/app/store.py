@@ -1,7 +1,7 @@
 import asyncio
 import json
 from copy import deepcopy
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,6 +31,48 @@ SEED = {
         ],
     },
 }
+
+
+WEEKDAYS = {
+    "monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "wednesday": 2, "wed": 2,
+    "thursday": 3, "thu": 3, "friday": 4, "fri": 4, "saturday": 5, "sat": 5,
+    "sunday": 6, "sun": 6,
+}
+
+
+def normalize_project_schedule(state: dict[str, Any], today: date | None = None) -> bool:
+    """Backfill real calendar dates for legacy AI plans without discarding their day labels."""
+    changed = False
+    anchor_today = today or date.today()
+    for project in state.get("projects", []):
+        created_raw = str(project.get("createdAt", ""))[:10]
+        try:
+            anchor = date.fromisoformat(created_raw)
+        except ValueError:
+            anchor = anchor_today
+        scheduled: list[str] = []
+        cursor = anchor
+        for task in project.get("tasks", []):
+            if "scheduledDate" not in task:
+                raw_day = str(task.get("day", "")).strip().lower().split(",", 1)[0]
+                target = WEEKDAYS.get(raw_day)
+                if target is None:
+                    task["scheduledDate"] = None
+                else:
+                    offset = (target - cursor.weekday()) % 7
+                    task_date = cursor + timedelta(days=offset)
+                    task["scheduledDate"] = task_date.isoformat()
+                    cursor = task_date
+                changed = True
+            if "scheduledTime" not in task:
+                task["scheduledTime"] = None
+                changed = True
+            if task.get("scheduledDate"):
+                scheduled.append(task["scheduledDate"])
+        if "publishTarget" not in project:
+            project["publishTarget"] = max(scheduled) if scheduled else None
+            changed = True
+    return changed
 
 
 class JsonStore:
@@ -65,6 +107,8 @@ class JsonStore:
             roadmap = state.get("roadmap")
             if roadmap and roadmap.get("weeks") and "actions" in roadmap["weeks"][0]:
                 state["roadmap"] = None
+            if normalize_project_schedule(state):
+                self._write_sync(state)
             return state
 
     def _write_sync(self, state: dict[str, Any]) -> None:

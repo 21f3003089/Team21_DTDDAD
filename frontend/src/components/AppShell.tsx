@@ -37,7 +37,7 @@ export function AppShell({ view, setView, username, onLogout, children }: {view:
           <strong>Creator Compass</strong>
           <button className="avatar" aria-label="Log out" onClick={onLogout}>{username.slice(0, 2).toUpperCase()}</button>
         </header>
-        <main className="content">{children}</main>
+        <main className="content"><div key={view} className="page-enter">{children}</div></main>
         <nav className="mobile-nav">
           {nav.map(([id, label, Icon]) => (
             <button key={id} className={view === id ? "active" : ""} onClick={() => setView(id)}>

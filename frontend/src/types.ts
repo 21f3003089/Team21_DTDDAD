@@ -31,10 +31,10 @@ export interface IdeaRecord {
 export interface PulseSignal { title: string; type: string; fit: number; why: string; recommendation: string }
 export interface PlatformPulse { disclaimer: string; signals: PulseSignal[] }
 export interface Direction { title: string; format: string; audience: string; rationale: string; hook: string }
-export interface PlanTask { id: string; title: string; minutes: number; day: string; type: string; done: boolean }
+export interface PlanTask { id: string; title: string; minutes: number; day: string; type: string; done: boolean; scheduledDate: string | null; scheduledTime: string | null }
 export interface Project {
   id: string; title: string; totalMinutes: number; direction: Direction; createdAt: string;
-  status: ProjectStatus; tasks: PlanTask[];
+  status: ProjectStatus; publishTarget: string | null; tasks: PlanTask[];
 }
 export interface CoinEntry { label: string; amount: number; type: string; at?: string }
 export interface Rewards { coins: number; streak: number; badges: string[]; coinHistory: CoinEntry[] }

@@ -1,13 +1,14 @@
-import { BarChart3, Compass, Home, Lightbulb, ListTodo, LogOut, Sparkles } from "lucide-react";
+import { BarChart3, Compass, Home, Lightbulb, ListTodo, LogOut, Mic, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { View } from "../types";
 
-const nav: Array<[Exclude<View, "welcome" | "onboarding">, string, LucideIcon]> = [
+const nav: Array<[Extract<View, "home" | "roadmap" | "ideas" | "planner" | "practice" | "progress">, string, LucideIcon]> = [
   ["home", "Home", Home],
   ["roadmap", "Roadmap", Compass],
   ["ideas", "Ideas", Lightbulb],
   ["planner", "Planner", ListTodo],
+  ["practice", "Private Practice", Mic],
   ["progress", "Progress", BarChart3],
 ];
 

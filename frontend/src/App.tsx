@@ -12,6 +12,7 @@ import { Progress } from "./screens/Progress";
 import { Roadmap } from "./screens/Roadmap";
 import { Welcome } from "./screens/Welcome";
 import { Login } from "./screens/Login";
+import { PrePublish, PrivatePractice, Published, RecoveryMode } from "./screens/CreatorJourney";
 import type { Direction, View } from "./types";
 
 export default function App() {
@@ -25,12 +26,18 @@ export default function App() {
   if (view === "welcome") return <Welcome onStart={() => navigate(data.profile ? "home" : "onboarding")} />;
   if (!data.profile || !data.roadmap || view === "onboarding") return <Onboarding onComplete={({ profile, roadmap }) => { merge({ profile, roadmap }); navigate("roadmap"); }} />;
 
+  const currentProject = data.projects.find((project) => project.id === data.focusProjectId) || data.projects.find((project) => project.status !== "archived");
+
   const screens = {
     home: <Home data={data} setView={navigate} />,
     roadmap: <Roadmap roadmap={data.roadmap} profile={data.profile} onRoadmapChange={(roadmap) => merge({ roadmap })} />,
     ideas: <Ideas data={data} merge={merge} onPlan={async (direction: Direction) => { const project = await api.createPlan(direction); merge({ projects: [project, ...data.projects] }); navigate("planner"); }} />,
-    planner: <Planner projects={data.projects} focusProjectId={data.focusProjectId} onStateChange={merge} onPublished={() => { merge({ rewards: { ...data.rewards, coins: data.rewards.coins + 40, streak: data.rewards.streak + 1, badges: [...new Set([...data.rewards.badges, "First Publish"])] } }); navigate("progress"); }} />,
+    planner: <Planner projects={data.projects} focusProjectId={data.focusProjectId} onStateChange={merge} setView={navigate} />,
     progress: <Progress data={data} setView={navigate} />,
+    practice: <PrivatePractice project={currentProject} setView={navigate} />,
+    prepublish: <PrePublish project={currentProject} setView={navigate} onPublished={(rewards) => merge({ rewards })} />,
+    recovery: <RecoveryMode project={currentProject} setView={navigate} />,
+    published: <Published setView={navigate} />,
   };
   return <AppShell view={view} setView={navigate} username={auth.user.username} onLogout={auth.logout}>{screens[view]}</AppShell>;
 }

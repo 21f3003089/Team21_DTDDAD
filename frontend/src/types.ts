@@ -1,4 +1,4 @@
-export type View = "welcome" | "onboarding" | "home" | "roadmap" | "ideas" | "planner" | "progress";
+export type View = "welcome" | "onboarding" | "home" | "roadmap" | "ideas" | "planner" | "progress" | "practice" | "prepublish" | "recovery" | "published";
 export type IdeaStatus = "active" | "covered" | "archived";
 export type ProjectStatus = "active" | "paused" | "archived";
 

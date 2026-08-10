@@ -13,6 +13,9 @@ def _encode(value: Any) -> str:
     raise TypeError(f"Cannot persist object of type {type(value).__name__}")
 
 
+# A new creator starts at zero. The old seed handed out 120 coins, a six-day
+# streak and a badge before any work had been done, which made every reward on
+# the Progress screen unfalsifiable. Demo data now comes from /api/dev/seed.
 SEED = {
     "profile": None,
     "roadmap": None,
@@ -20,15 +23,15 @@ SEED = {
     "projects": [],
     "practices": [],
     "actions": [],
+    "events": [],
     "focusProjectId": None,
     "rewards": {
-        "coins": 120,
-        "streak": 6,
-        "badges": ["Week in Motion"],
-        "coinHistory": [
-            {"label": "Week in Motion badge", "amount": 30, "type": "badge"},
-            {"label": "Creator profile completed", "amount": 20, "type": "profile"},
-        ],
+        "coins": 0,
+        "streak": 0,
+        "badges": [],
+        "coinHistory": [],
+        # Days a recovery plan forgave, so a gap does not reset the rhythm.
+        "excusedDays": [],
     },
 }
 
@@ -38,6 +41,43 @@ WEEKDAYS = {
     "thursday": 3, "thu": 3, "friday": 4, "fri": 4, "saturday": 5, "sat": 5,
     "sunday": 6, "sun": 6,
 }
+
+
+def normalize_state(state: dict[str, Any], today: date | None = None) -> bool:
+    """Bring a stored record up to the current shape. Returns True if it changed.
+
+    Must stay idempotent: ``_read_sync`` writes the file back whenever this
+    reports a change, so a migration that always reports True would rewrite the
+    store on every single read.
+    """
+    changed = normalize_project_schedule(state, today)
+    if state.setdefault("events", []) is None:
+        state["events"] = []
+    rewards = state.setdefault("rewards", {})
+    for key, empty in (("badges", []), ("coinHistory", []), ("excusedDays", [])):
+        if key not in rewards:
+            rewards[key] = list(empty)
+            changed = True
+    for project in state.get("projects", []):
+        # A project published before the lifecycle existed left no trace on the
+        # record itself, only an entry in the action log. Recover it from there
+        # rather than letting the project look publishable a second time.
+        if "status" in project and project["status"] != "published" and _was_published(state, project["id"]):
+            project["status"] = "published"
+            changed = True
+    return changed
+
+
+def _was_published(state: dict[str, Any], project_id: str) -> bool:
+    """Only treat an action as proof when both the type and the project match.
+
+    An ambiguous record is left alone: wrongly locking a live project is worse
+    than letting one legacy record stay publishable.
+    """
+    return any(
+        action.get("type") == "published" and action.get("project_id") == project_id
+        for action in state.get("actions", [])
+    )
 
 
 def normalize_project_schedule(state: dict[str, Any], today: date | None = None) -> bool:
@@ -107,7 +147,7 @@ class JsonStore:
             roadmap = state.get("roadmap")
             if roadmap and roadmap.get("weeks") and "actions" in roadmap["weeks"][0]:
                 state["roadmap"] = None
-            if normalize_project_schedule(state):
+            if normalize_state(state):
                 self._write_sync(state)
             return state
 

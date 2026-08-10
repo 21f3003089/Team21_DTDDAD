@@ -30,6 +30,7 @@ from .models import (
     RoadmapTaskUpdate,
     RoadmapTaskEdit,
     ProjectUpdate,
+    ProjectTaskReschedule,
     TaskChatInput,
     TaskUpdate,
 )
@@ -282,6 +283,14 @@ async def plans(payload: PlanInput, username: str = Depends(require_user)):
 async def update_task(project_id: str, task_id: str, payload: TaskUpdate, username: str = Depends(require_user)):
     try:
         return await service.update_task(username, project_id, task_id, payload.done)
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@app.patch("/api/projects/{project_id}/tasks/{task_id}/schedule")
+async def reschedule_task(project_id: str, task_id: str, payload: ProjectTaskReschedule, username: str = Depends(require_user)):
+    try:
+        return await service.reschedule_task(username, project_id, task_id, payload.day, payload.minutes)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
 

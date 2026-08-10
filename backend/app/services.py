@@ -394,6 +394,21 @@ class CreatorService:
 
         return await self.store.update(username, mutation)
 
+    async def reschedule_task(self, username: str, project_id: str, task_id: str, day: str, minutes: int):
+        def mutation(state):
+            project = next((item for item in state["projects"] if item["id"] == project_id), None)
+            if not project:
+                raise LookupError("Project not found")
+            task = next((item for item in project["tasks"] if item["id"] == task_id), None)
+            if not task:
+                raise LookupError("Task not found")
+            task["day"] = day
+            task["minutes"] = minutes
+            project["totalMinutes"] = sum(item["minutes"] for item in project["tasks"])
+            state["actions"].append({"type": "task_rescheduled", "taskId": task_id, "at": datetime.now(UTC).isoformat()})
+            return {"project": project}
+        return await self.store.update(username, mutation)
+
     async def update_project(self, username: str, project_id: str, status: str | None, focused: bool | None):
         def mutation(state):
             project = next((item for item in state["projects"] if item["id"] == project_id), None)

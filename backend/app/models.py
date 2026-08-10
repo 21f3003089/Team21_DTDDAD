@@ -286,6 +286,11 @@ class TaskUpdate(BaseModel):
     done: bool
 
 
+class ProjectTaskReschedule(BaseModel):
+    day: str = Field(min_length=1, max_length=40)
+    minutes: int = Field(ge=5, le=480)
+
+
 class RoadmapTaskUpdate(BaseModel):
     completed: bool
 

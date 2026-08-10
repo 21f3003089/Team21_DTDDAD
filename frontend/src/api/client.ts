@@ -42,6 +42,8 @@ export const api = {
   createPlan: (direction: Direction) => request<Project>("/plans", { method: "POST", body: { direction } }),
   updateTask: (projectId: string, taskId: string, done: boolean) =>
     request<{project: Project; rewards: Rewards}>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: { done } }),
+  rescheduleTask: (projectId: string, taskId: string, input: {day: string; minutes: number}) =>
+    request<{project: Project}>(`/projects/${projectId}/tasks/${taskId}/schedule`, { method: "PATCH", body: input }),
   updateProject: (projectId: string, patch: {status?: string; focused?: boolean}) =>
     request<{project: Project; focusProjectId: string | null}>(`/projects/${projectId}`, { method: "PATCH", body: patch }),
   practice: (data: string) => request<PracticeRecord>("/practice", { method: "POST", body: { media: { data } } }),

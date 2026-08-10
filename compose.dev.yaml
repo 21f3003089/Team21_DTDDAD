@@ -9,10 +9,13 @@ services:
     environment:
       PORT: 4173
       WATCHFILES_FORCE_POLLING: "true"
+      # Development stack only: enables POST /api/dev/seed for end-to-end tests.
+      ENABLE_DEV_SEED: "true"
     ports:
       - "${BACKEND_PORT:-4173}:4173"
     volumes:
       - ./backend:/app/backend
+      - ./scripts:/app/scripts:ro
       - creator-compass-dev-data:/app/backend/data
 
   frontend:

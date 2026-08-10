@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     auth_password: str = "creator-compass"
     session_secret: str = "change-this-demo-session-secret"
     log_level: str = "INFO"
+    # Test-only. Exposes POST /api/dev/seed so end-to-end runs can create
+    # deterministic state without spending real AI calls. Never enable in production.
+    enable_dev_seed: bool = False
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",

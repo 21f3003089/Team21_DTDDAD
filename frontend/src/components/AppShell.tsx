@@ -1,29 +1,32 @@
 import { BarChart3, Compass, Home, Lightbulb, ListTodo, LogOut, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import type { View } from "../types";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { paths } from "../routes";
 
-const nav: Array<[Exclude<View, "welcome" | "onboarding">, string, LucideIcon]> = [
-  ["home", "Home", Home],
-  ["roadmap", "Roadmap", Compass],
-  ["ideas", "Ideas", Lightbulb],
-  ["planner", "Planner", ListTodo],
-  ["progress", "Progress", BarChart3],
+const nav: Array<[string, string, LucideIcon]> = [
+  [paths.home, "Home", Home],
+  [paths.roadmap, "Roadmap", Compass],
+  [paths.ideas, "Ideas", Lightbulb],
+  [paths.planner, "Planner", ListTodo],
+  [paths.progress, "Progress", BarChart3],
 ];
 
-export function AppShell({ view, setView, username, onLogout, children }: {view: View; setView: (view: View) => void; username: string; onLogout: () => Promise<void>; children: ReactNode}) {
+const linkClass = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : "");
+
+export function AppShell({ username, onLogout, pathname }: { username: string; onLogout: () => Promise<void>; pathname: string }) {
+  const navigate = useNavigate();
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <button className="brand" onClick={() => setView("home")}>
+        <button className="brand" onClick={() => navigate(paths.home)}>
           <span className="brand__mark"><Sparkles size={20} /></span>
           <span><strong>Creator Compass</strong><small>Create with clarity</small></span>
         </button>
         <nav>
-          {nav.map(([id, label, Icon]) => (
-            <button key={id} className={view === id ? "active" : ""} onClick={() => setView(id)}>
+          {nav.map(([path, label, Icon]) => (
+            <NavLink key={path} to={path} className={linkClass}>
               <Icon size={19} /><span>{label}</span>
-            </button>
+            </NavLink>
           ))}
         </nav>
         <button className="sidebar__logout" onClick={onLogout}>
@@ -37,12 +40,14 @@ export function AppShell({ view, setView, username, onLogout, children }: {view:
           <strong>Creator Compass</strong>
           <button className="avatar" aria-label="Log out" onClick={onLogout}>{username.slice(0, 2).toUpperCase()}</button>
         </header>
-        <main className="content"><div key={view} className="page-enter">{children}</div></main>
+        {/* Keyed on the top-level path so the enter animation replays per tab,
+            but not when a planner sub-surface such as a task drawer opens. */}
+        <main className="content"><div key={pathname.split("/")[1]} className="page-enter"><Outlet /></div></main>
         <nav className="mobile-nav">
-          {nav.map(([id, label, Icon]) => (
-            <button key={id} className={view === id ? "active" : ""} onClick={() => setView(id)}>
+          {nav.map(([path, label, Icon]) => (
+            <NavLink key={path} to={path} className={linkClass}>
               <Icon size={19} /><span>{label}</span>
-            </button>
+            </NavLink>
           ))}
         </nav>
       </div>

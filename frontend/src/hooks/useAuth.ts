@@ -17,7 +17,10 @@ export function useAuth() {
 
   async function logout() {
     await api.logout();
-    localStorage.removeItem("creator-view");
+    // Planner view preferences are scoped to the signed-in creator, so they go
+    // with the session rather than lingering for whoever logs in next.
+    localStorage.removeItem("planner-selected-date");
+    localStorage.removeItem("planner-calendar-view");
     setUser(null);
   }
 

@@ -104,6 +104,11 @@ Configuration lives in `backend/.env`. The browser never receives the API key.
 - Production plans are split into small blocks around the creator’s available days.
 - Confidence Coach records real microphone audio and returns transcription/delivery guidance.
 - Pre-Publish Check evaluates a real pasted draft for hook, clarity, audience fit, and caption.
+- Production blocks are rescheduled from suggested slots that respect the creator's available days, with an option to shrink a block instead of moving it.
+- Missed blocks open Recovery Mode: a smaller single-day comeback plan that excuses the days that slipped, so the rhythm survives the gap.
+- Drafts, pre-publish results, and practice feedback persist, so leaving a screen no longer discards them.
+- Publishing is a one-way state transition that awards exactly once, with an explicit override when the check is not satisfied.
+- Doing production work advances the roadmap on its own, which is what `completionMode: "product_event"` means.
 - Creator actions, projects, rewards, streaks, and badges persist in `data/db.json`.
 - Gemini failures are shown to the presenter instead of being silently replaced with mock output.
 
@@ -112,17 +117,37 @@ Configuration lives in `backend/.env`. The browser never receives the API key.
 ```text
 Browser UI
    │ JSON API
-React frontend
+React frontend (react-router)
    ├── screens and reusable UI components
    ├── data/mutation/recorder hooks
    └── typed API boundary
 FastAPI backend
    ├── API routes and validation models
    ├── CreatorService orchestration
+   ├── events.py      — domain event log; the only source of coins/streak/badges
+   ├── scheduling.py  — pure calendar arithmetic (slots, capacity, recovery)
+   ├── projection.py  — ScheduledItem feed and the shared "next action"
    ├── JSON store (replaceable with a database)
    └── AIProvider interface
         └── GeminiProvider
 ```
+
+### Where the AI boundary sits
+
+Gemini decides **what** the work is and **how it is phrased** — a gaming creator
+and a fashion creator get entirely different production blocks, ideas, and
+critiques. The application decides **when** work lands and **what it is worth**:
+dates, collision detection, task ids, ordering, status, coins, streak, badges,
+and unlock rules are all computed in Python.
+
+That split is what `docs/AI_SECURITY.md` requires, and it is also why the
+Planner feels instant: suggested slots and the "Planner check" sentence are
+arithmetic, not a model call, so they cannot be slow, cannot 502, and cannot
+assert something about your schedule that is untrue.
+
+The one place a model writes user-facing copy about a computed result is the
+Recovery Mode headline. If it is unavailable, a template ships and the UI says
+so rather than pretending.
 
 AI-specific prompts, schemas, and transport live under `backend/app/ai/`; product routes do not depend on Gemini details. Add another provider by implementing `AIProvider` and selecting it in `factory.py`.
 
@@ -131,10 +156,16 @@ No background worker is used. All generation happens in the request/response cyc
 ## Validation
 
 ```bash
-npm run frontend:build
-python3 -m compileall backend/app
+npm run frontend:typecheck   # tsc --noEmit; also runs as part of frontend:build
+npm run backend:test         # unit tests: scheduling, rewards, publish, recovery, store
+npm run e2e                  # end-to-end, against a running dev stack
 docker compose config --quiet
 ```
+
+`npm run e2e` needs the dev stack up (`npm run docker:dev`) and Playwright
+installed once via `npm run e2e:install`. See `e2e/README.md` — it includes a
+dead-end crawler that clicks every control on every route and fails on any that
+does nothing at all.
 
 ## Current launch boundaries
 
@@ -143,6 +174,36 @@ docker compose config --quiet
 - Publishing is marked manually; there is no Instagram or YouTube OAuth integration.
 - Audio/image data is sent to the configured Gemini API for analysis when live AI is enabled. Do not use sensitive media in a shared POC.
 - AI feedback is guidance. Creators must verify factual claims, especially financial, medical, and legal content.
+
+## Demo data
+
+A new account starts genuinely empty — zero coins, no streak, no badges — so
+every number on the Progress screen means something. To fill the app with a
+believable creator for a demo or a walkthrough:
+
+```bash
+npm run docker:dev     # if the stack is not already running
+npm run seed:demo
+```
+
+That writes a personal-finance creator with roughly a fortnight of history: one
+published project, one in progress, one paused, a partly-finished roadmap, a
+practice take with feedback, and a 12-day rhythm that survives a gap because
+Recovery Mode excused it.
+
+Everything is anchored to *today*, so the seed never goes stale, and the rewards
+are replayed through `app/events.py` rather than written by hand — the coins,
+streak and badges are produced by the same code that runs in production.
+
+It also leaves every feature ready to show: an overdue block waiting for
+Recovery Mode, a loose block for the unscheduled tray, four blocks on one day
+for the month-cell overflow, a 21:00 block for the week grid, and an active
+project whose pre-publish check is deliberately *not* ready so "Publish anyway"
+is on screen.
+
+`npm run seed:demo` needs `ENABLE_DEV_SEED=true`, which the dev compose stack
+sets and production never does. Note that running `npm run e2e` reseeds the
+store, so re-run the demo seed afterwards.
 
 ## Recommended demo sequence
 

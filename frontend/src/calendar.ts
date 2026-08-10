@@ -17,6 +17,30 @@ export function calendarItems(projects: Project[]): CalendarItem[] {
   );
 }
 
+/** Blocks whose day has passed and which are still unfinished. */
+export function isOverdue(task: PlanTask, today = new Date()) {
+  return Boolean(!task.done && task.scheduledDate && task.scheduledDate < isoDate(today));
+}
+
+/** Hourly rows for the week grid. */
+export const WEEK_HOURS = Array.from({ length: 16 }, (_, index) => `${String(index + 7).padStart(2, "0")}:00`);
+
+/**
+ * Which week row a block belongs in.
+ *
+ * The old grid used two-hour slots and compared hour prefixes, so a block at
+ * 09:00, 11:00 or 21:00 — all of which the time input allows — matched no cell
+ * and silently vanished from the week view. Untimed blocks now get their own
+ * "Flexible" row instead of being folded invisibly into the 8am band.
+ */
+export function weekRowFor(task: PlanTask): string | null {
+  if (!task.scheduledTime) return null;
+  const hour = Number(task.scheduledTime.slice(0, 2));
+  if (Number.isNaN(hour)) return null;
+  const clamped = Math.min(Math.max(hour, 7), 22);
+  return `${String(clamped).padStart(2, "0")}:00`;
+}
+
 export function monthDays(anchor: Date): Date[] {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const start = startOfWeek(first);

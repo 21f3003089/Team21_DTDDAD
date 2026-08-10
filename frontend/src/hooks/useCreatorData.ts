@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { Connection, CreatorState } from "../types";
+import type { Connection, CreatorState, MutationEnvelope } from "../types";
 
 const emptyState: CreatorState = {
   profile: null,
@@ -8,17 +8,29 @@ const emptyState: CreatorState = {
   ideas: [],
   projects: [],
   practices: [],
-  rewards: { coins: 120, streak: 6, badges: [], coinHistory: [] },
+  rewards: { coins: 0, streak: 0, badges: [], coinHistory: [], excusedDays: [] },
   focusProjectId: null,
+  events: [],
+  coinRules: [],
+  activity: [],
+  totalActions: 0,
+  nextBadge: null,
+  schedule: [],
+  nextAction: null,
 };
+
+/** Don't refetch more than once every 30s when a tab is focused repeatedly. */
+const REFRESH_INTERVAL_MS = 30_000;
 
 export function useCreatorData(enabled = true) {
   const [data, setData] = useState(emptyState);
   const [loading, setLoading] = useState(true);
   const [connection, setConnection] = useState<Connection | null>(null);
+  const lastFetchedAt = useRef(0);
 
   const refresh = useCallback(async () => {
     const [state, health] = await Promise.all([api.state(), api.health()]);
+    lastFetchedAt.current = Date.now();
     setData({ ...emptyState, ...state });
     setConnection(health);
   }, []);
@@ -29,9 +41,58 @@ export function useCreatorData(enabled = true) {
     refresh().finally(() => setLoading(false));
   }, [enabled, refresh]);
 
+  // Optimistic merges make the client authoritative between fetches, so the two
+  // copies drift apart over a long session. Resyncing whenever the creator comes
+  // back to the tab keeps that window short without polling.
+  useEffect(() => {
+    if (!enabled) return;
+    const resync = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastFetchedAt.current < REFRESH_INTERVAL_MS) return;
+      void refresh().catch(() => { /* a failed resync keeps the last good state */ });
+    };
+    window.addEventListener("focus", resync);
+    document.addEventListener("visibilitychange", resync);
+    return () => {
+      window.removeEventListener("focus", resync);
+      document.removeEventListener("visibilitychange", resync);
+    };
+  }, [enabled, refresh]);
+
   const merge = useCallback((patch: Partial<CreatorState>) => {
     setData((current) => ({ ...current, ...patch }));
   }, []);
 
-  return { data, merge, refresh, loading, connection };
+  /**
+   * Fold a server mutation response into state.
+   *
+   * Every mutation returns the same envelope, so this is the only place that
+   * knows how a result becomes new state. Rewards in particular are taken
+   * verbatim from the server — the client used to recompute `coins + 40` and
+   * `streak + 1` itself in three screens, which silently disagreed with the
+   * backend the moment either side changed.
+   */
+  const applyMutation = useCallback((envelope: MutationEnvelope) => {
+    setData((current) => {
+      const next: CreatorState = { ...current };
+      if (envelope.rewards) next.rewards = envelope.rewards;
+      if (envelope.schedule) next.schedule = envelope.schedule;
+      if (envelope.nextAction !== undefined) next.nextAction = envelope.nextAction;
+      if (envelope.activity) next.activity = envelope.activity;
+      if (envelope.totalActions !== undefined) next.totalActions = envelope.totalActions;
+      if (envelope.nextBadge !== undefined) next.nextBadge = envelope.nextBadge;
+      if (envelope.roadmap) next.roadmap = envelope.roadmap;
+      if (envelope.projects) next.projects = envelope.projects;
+      if (envelope.project) {
+        const updated = envelope.project;
+        next.projects = current.projects.some((project) => project.id === updated.id)
+          ? current.projects.map((project) => (project.id === updated.id ? updated : project))
+          : [updated, ...current.projects];
+      }
+      if (envelope.focusProjectId !== undefined) next.focusProjectId = envelope.focusProjectId;
+      return next;
+    });
+  }, []);
+
+  return { data, merge, applyMutation, refresh, loading, connection };
 }

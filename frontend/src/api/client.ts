@@ -1,6 +1,7 @@
 import type {
-  Connection, CreatorState, Direction, IdeaRecord, IdeaStatus, PlatformPulse,
-  AuthUser, GoalSuggestionSet, PracticeRecord, PrePublishResult, Profile, Project, PulseSignal, Rewards, Roadmap,
+  Connection, CreatorState, Direction, IdeaRecord, IdeaStatus, MutationEnvelope, PlatformPulse,
+  AuthUser, GoalSuggestionSet, PracticeRecord, PrePublishResult, Profile, Project, PulseSignal,
+  RecoveryPlan, RecoveryStatus, RescheduleOptions, Roadmap,
 } from "../types";
 
 interface RequestOptions { method?: string; headers?: Record<string, string>; body?: unknown }
@@ -15,6 +16,9 @@ async function request<Response>(path: string, options: RequestOptions = {}): Pr
   return payload;
 }
 
+/** A mutation that also returns the record it created or changed. */
+type Envelope<T> = MutationEnvelope & T;
+
 export const api = {
   me: () => request<AuthUser>("/auth/me"),
   login: (username: string, password: string) =>
@@ -22,24 +26,48 @@ export const api = {
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   state: () => request<CreatorState>("/state"),
   health: () => request<Connection>("/health"),
-  saveProfile: (profile: Profile) => request<{profile: Profile; roadmap: Roadmap}>("/profile", { method: "PUT", body: profile }),
+
+  saveProfile: (profile: Profile) =>
+    request<Envelope<{ profile: Profile; roadmap: Roadmap }>>("/profile", { method: "PUT", body: profile }),
   goalSuggestions: (profile: Pick<Profile, "niche" | "level" | "platform" | "time">) =>
     request<GoalSuggestionSet>("/onboarding/goal-suggestions", { method: "POST", body: profile }),
+
+  updateProfile: (profile: Profile) =>
+    request<Envelope<{ profile: Profile }>>("/profile", { method: "PATCH", body: profile }),
   updateRoadmapTask: (taskId: string, completed: boolean) =>
-    request<Roadmap>(`/roadmap/tasks/${taskId}`, { method: "PATCH", body: { completed } }),
-  saveIdea: (input: {text: string; media: {data: string} | null}) => request<IdeaRecord>("/ideas", { method: "POST", body: input }),
-  updateIdea: (ideaId: string, status: IdeaStatus) => request<IdeaRecord>(`/ideas/${ideaId}`, { method: "PATCH", body: { status } }),
+    request<Envelope<{ roadmap: Roadmap }>>(`/roadmap/tasks/${taskId}`, { method: "PATCH", body: { completed } }),
+  scheduleRoadmapTask: (taskId: string, scheduledFor: string | null, scheduledTime: string | null = null) =>
+    request<Envelope<{ roadmap: Roadmap }>>(`/roadmap/tasks/${taskId}/schedule`, { method: "PATCH", body: { scheduledFor, scheduledTime } }),
+
+  saveIdea: (input: { text: string; media: { data: string } | null }) =>
+    request<Envelope<{ record: IdeaRecord }>>("/ideas", { method: "POST", body: input }),
+  updateIdea: (ideaId: string, status: IdeaStatus) =>
+    request<IdeaRecord>(`/ideas/${ideaId}`, { method: "PATCH", body: { status } }),
   pulse: () => request<PlatformPulse>("/pulse", { method: "POST" }),
-  saveOpportunity: (signal: PulseSignal) => request<IdeaRecord>("/opportunities/save", { method: "POST", body: { signal } }),
-  directions: (input: {idea: IdeaRecord; signal?: PulseSignal | null}) => request<{directions: Direction[]}>("/content/generate", { method: "POST", body: input }),
-  createPlan: (direction: Direction) => request<Project>("/plans", { method: "POST", body: { direction } }),
-  updateTask: (projectId: string, taskId: string, patch: {done?: boolean; scheduledDate?: string | null; scheduledTime?: string | null}) =>
-    request<{project: Project; rewards: Rewards}>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: patch }),
-  updateProject: (projectId: string, patch: {status?: string; focused?: boolean; publishTarget?: string | null}) =>
-    request<{project: Project; focusProjectId: string | null}>(`/projects/${projectId}`, { method: "PATCH", body: patch }),
-  practice: (data: string) => request<PracticeRecord>("/practice", { method: "POST", body: { media: { data } } }),
-  prepublish: (text: string, direction: Direction) =>
-    request<PrePublishResult>("/prepublish", { method: "POST", body: { text, direction } }),
-  publish: (projectId: string) =>
-    request<{rewards: Rewards}>("/actions", { method: "POST", body: { type: "published", project_id: projectId } }),
+  saveOpportunity: (signal: PulseSignal) =>
+    request<Envelope<{ record: IdeaRecord; duplicate: boolean }>>("/opportunities/save", { method: "POST", body: { signal } }),
+  directions: (input: { idea: IdeaRecord; signal?: PulseSignal | null }) =>
+    request<{ directions: Direction[] }>("/content/generate", { method: "POST", body: input }),
+
+  createPlan: (direction: Direction) =>
+    request<Envelope<{ record: Project }>>("/plans", { method: "POST", body: { direction } }),
+  updateTask: (projectId: string, taskId: string, patch: { done?: boolean; scheduledDate?: string | null; scheduledTime?: string | null; minutes?: number }) =>
+    request<Envelope<{ project: Project }>>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: patch }),
+  updateProject: (projectId: string, patch: { status?: string; focused?: boolean; publishTarget?: string | null }) =>
+    request<Envelope<{ project: Project }>>(`/projects/${projectId}`, { method: "PATCH", body: patch }),
+
+  rescheduleOptions: (projectId: string, taskId: string) =>
+    request<RescheduleOptions>(`/planner/reschedule-options?projectId=${encodeURIComponent(projectId)}&taskId=${encodeURIComponent(taskId)}`),
+  recovery: () => request<RecoveryStatus>("/planner/recovery"),
+  acceptRecovery: (planId: string) =>
+    request<Envelope<{ plan: RecoveryPlan; projects: Project[] }>>("/planner/recovery/accept", { method: "POST", body: { planId } }),
+
+  practice: (data: string, projectId?: string | null) =>
+    request<Envelope<{ record: PracticeRecord }>>("/practice", { method: "POST", body: { media: { data }, projectId } }),
+  saveDraft: (projectId: string, text: string) =>
+    request<Envelope<{ project: Project }>>(`/projects/${projectId}/draft`, { method: "PUT", body: { text } }),
+  prepublish: (text: string, direction: Direction | null, projectId?: string | null) =>
+    request<Envelope<{ check: PrePublishResult }>>("/prepublish", { method: "POST", body: { text, direction, projectId } }),
+  publishProject: (projectId: string, override = false) =>
+    request<Envelope<{ project: Project }>>(`/projects/${projectId}/publish`, { method: "POST", body: { override } }),
 };

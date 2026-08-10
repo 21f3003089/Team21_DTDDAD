@@ -11,6 +11,7 @@ from app.models import (
     PlanContext,
     PrePublishContext,
     Profile,
+    RecoveryCopyContext,
 )
 
 
@@ -107,6 +108,24 @@ def practice(transcript: str | None = None) -> str:
         + "\nThe recording has already been transcribed for you. Copy it into the transcript "
         "field verbatim and base your assessment on it.\nTRANSCRIPT:\n"
         + transcript
+    )
+
+
+def recovery_copy(context: RecoveryCopyContext) -> str:
+    """Wording only. The schedule was decided before this prompt was built.
+
+    The model is given the finished plan and asked for encouragement, so it has
+    no opportunity to move a date or resize a block even if it tried.
+    """
+    return (
+        "A creator missed some planned work. A lighter comeback plan has ALREADY been "
+        "decided by the application — you are only writing the encouragement for it.\n"
+        "Write a headline and one sentence of rationale.\n"
+        "Rules: never blame the creator, never mention streaks being broken or lost, "
+        "never use words like failed, behind, or should have. Do not invent or change any "
+        "date, duration, or task. Refer only to the day and total time given below. "
+        "Sound like a calm collaborator, not a coach.\n"
+        + context.model_dump_json()
     )
 
 

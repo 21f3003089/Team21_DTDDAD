@@ -32,6 +32,8 @@ from app.models import (
     PrePublishContext,
     PrePublishResult,
     Profile,
+    RecoveryCopy,
+    RecoveryCopyContext,
     RoadmapDraft,
 )
 from . import prompts, schemas
@@ -131,6 +133,9 @@ class AIProvider(ABC):
 
     @abstractmethod
     async def check_content(self, context: PrePublishContext) -> PrePublishResult: ...
+
+    @abstractmethod
+    async def recovery_copy(self, context: RecoveryCopyContext) -> RecoveryCopy: ...
 
 
 class JsonFeatureProvider(AIProvider):
@@ -376,4 +381,15 @@ class JsonFeatureProvider(AIProvider):
     async def check_content(self, context: PrePublishContext) -> PrePublishResult:
         return await self._generate(
             "check_content", prompts.prepublish(context), schemas.PREPUBLISH, PrePublishResult
+        )
+
+    async def recovery_copy(self, context: RecoveryCopyContext) -> RecoveryCopy:
+        # Uses the fast path: this is two short strings decorating a plan that is
+        # already decided, so it must not hold the Recovery screen open for long.
+        return await self._generate_fast_json(
+            "recovery_copy",
+            prompts.recovery_copy(context),
+            schemas.RECOVERY_COPY,
+            RecoveryCopy,
+            "Could not write the comeback note just now.",
         )

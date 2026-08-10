@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from enum import StrEnum
-from typing import Annotated
-from pydantic import BaseModel, Field, model_validator
+from typing import Annotated, Any
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Profile(BaseModel):
@@ -99,6 +99,10 @@ class RoadmapTask(RoadmapTaskDraft):
     order: int = Field(ge=1)
     status: RoadmapTaskStatus
     completedAt: datetime | None = None
+    # When the creator intends to do this milestone, so it can appear on the
+    # calendar alongside production blocks. The roadmap still owns what and why.
+    scheduledFor: date | None = None
+    scheduledTime: str | None = None
 
 
 class RoadmapWeek(BaseModel):
@@ -228,6 +232,29 @@ class PrePublishContext(BaseModel):
     draft: str
 
 
+class RecoveryCopyContext(BaseModel):
+    """Input for the only AI call in the recovery path.
+
+    The plan is already decided when this is built. The model is given the
+    outcome and asked purely for encouraging wording, so it has no way to
+    influence a date, a duration, or which blocks are involved.
+    """
+
+    profile: Profile | None
+    dayLabel: str
+    totalMinutes: int
+    blockTitles: list[str]
+
+
+class RecoveryCopy(BaseModel):
+    headline: str = Field(min_length=4, max_length=90)
+    rationale: str = Field(min_length=10, max_length=240)
+
+
+class RecoveryAcceptInput(BaseModel):
+    planId: str = Field(min_length=4, max_length=200)
+
+
 class MediaInput(BaseModel):
     data: str = Field(max_length=20_000_000)
 
@@ -248,26 +275,43 @@ class PlanInput(BaseModel):
 
 class PracticeInput(BaseModel):
     media: MediaInput
+    projectId: str | None = None
 
 
 class PrePublishInput(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     direction: Direction | None = None
+    projectId: str | None = None
 
 
-class ActionInput(BaseModel):
-    type: str
-    project_id: str | None = None
+class DraftInput(BaseModel):
+    # No min_length: clearing the draft back to empty is a legitimate edit.
+    text: str = Field(default="", max_length=20_000)
+
+
+class PublishInput(BaseModel):
+    # Set by the UI's "Publish anyway" button when the creator has read the
+    # check's findings and decided to ship regardless.
+    override: bool = False
 
 
 class TaskUpdate(BaseModel):
     done: bool | None = None
     scheduledDate: date | None = None
     scheduledTime: time | None = None
+    # Shrinking a block ("make it lighter") is a reschedule, not a separate verb.
+    minutes: int | None = Field(default=None, ge=5, le=480)
 
 
 class RoadmapTaskUpdate(BaseModel):
     completed: bool
+
+
+class RoadmapTaskSchedule(BaseModel):
+    """When the creator intends to do a roadmap milestone. Null clears it."""
+
+    scheduledFor: date | None = None
+    scheduledTime: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
 
 
 class ProjectUpdate(BaseModel):
@@ -282,3 +326,27 @@ class IdeaUpdate(BaseModel):
 
 class OpportunitySaveInput(BaseModel):
     signal: PulseSignal
+
+
+class DevSeedInput(BaseModel):
+    """Test-only state seed for POST /api/dev/seed.
+
+    Collections stay loosely typed on purpose so a test can seed legacy record
+    shapes and exercise the store migration. ``extra="forbid"`` still catches a
+    misspelled top-level key, which is the mistake that actually happens.
+    Only keys present in the request are written; the rest of the state is left
+    alone, so a test can seed just a project without clearing the profile.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    reset: bool = Field(default=False, description="Reset to SEED before applying the rest")
+    profile: dict[str, Any] | None = None
+    roadmap: dict[str, Any] | None = None
+    ideas: list[dict[str, Any]] | None = None
+    projects: list[dict[str, Any]] | None = None
+    practices: list[dict[str, Any]] | None = None
+    actions: list[dict[str, Any]] | None = None
+    events: list[dict[str, Any]] | None = None
+    focusProjectId: str | None = None
+    rewards: dict[str, Any] | None = None

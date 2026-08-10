@@ -279,3 +279,15 @@ PREPUBLISH = {
         "safetyNote": {"type": "STRING"},
     },
 }
+
+# Deliberately two strings and nothing else. The recovery schedule is computed
+# in app/scheduling.py before this call is made, so the model is given no field
+# through which it could move a date, resize a block, or name a task id.
+RECOVERY_COPY = {
+    "type": "OBJECT",
+    "required": ["headline", "rationale"],
+    "properties": {
+        "headline": {"type": "STRING"},
+        "rationale": {"type": "STRING"},
+    },
+}

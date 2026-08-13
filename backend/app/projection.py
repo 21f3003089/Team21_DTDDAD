@@ -59,6 +59,37 @@ def project_color(project_id: str) -> str:
     return PROJECT_COLORS[abs(sum(ord(char) for char in project_id)) % len(PROJECT_COLORS)]
 
 
+def idea_outcomes(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """What became of each Vault idea, keyed by idea id.
+
+    The Vault could capture ideas and hand them to the Planner, but never showed
+    that anything had come back: an idea that had already become a published
+    video looked exactly like one nobody had touched. That made the Vault feel
+    like a place things went to be forgotten.
+
+    Derived from the projects rather than stored on the idea, so it cannot drift
+    — pausing, publishing or archiving a project updates the Vault for free.
+    """
+    outcomes: dict[str, dict[str, Any]] = {}
+    for project in state.get("projects", []):
+        idea_id = project.get("sourceIdeaId")
+        if not idea_id:
+            continue
+        existing = outcomes.get(idea_id)
+        # An idea can be worked more than once. The published attempt is the one
+        # worth showing; otherwise the most recent.
+        if existing and existing["status"] == "published":
+            continue
+        outcomes[idea_id] = {
+            "projectId": project["id"],
+            "projectTitle": project.get("title", ""),
+            "status": project.get("status", "active"),
+            "publishedAt": project.get("publishedAt"),
+            "color": project_color(project["id"]),
+        }
+    return outcomes
+
+
 def scheduled_items(state: dict[str, Any]) -> list[dict[str, Any]]:
     """Every piece of dated work, from both stores, in one shape."""
     items: list[dict[str, Any]] = []

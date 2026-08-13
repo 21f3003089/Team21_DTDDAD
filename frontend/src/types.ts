@@ -56,6 +56,8 @@ export interface PlanTask {
 export interface Project {
   id: string; title: string; totalMinutes: number; direction: Direction; createdAt: string;
   status: ProjectStatus; publishTarget: string | null; tasks: PlanTask[];
+  /** The Vault idea this grew from. Null on projects made before the link existed. */
+  sourceIdeaId?: string | null;
   /** Persisted so leaving the Planner no longer throws the draft away. */
   draft?: string; draftUpdatedAt?: string | null;
   lastCheck?: PrePublishResult | null; lastCheckAt?: string | null;
@@ -119,6 +121,14 @@ export interface CreatorState {
   /** Null until the four weeks are over. Non-null means there is an ending to show. */
   cycleReview: CycleReview | null;
   carriedForward: CarriedForward;
+  /** What each Vault idea became, keyed by idea id. Derived from the projects. */
+  ideaOutcomes: Record<string, IdeaOutcome>;
+}
+
+/** The project a Vault idea turned into. */
+export interface IdeaOutcome {
+  projectId: string; projectTitle: string;
+  status: string; publishedAt: string | null; color: string;
 }
 
 /** Where the creator is in their four-week cycle. */
@@ -230,6 +240,7 @@ export interface MutationEnvelope {
   cycle?: CycleStatus | null;
   cycleReview?: CycleReview | null;
   carriedForward?: CarriedForward;
+  ideaOutcomes?: Record<string, IdeaOutcome>;
   pastCycles?: PastCycle[];
   profile?: Profile | null;
 }

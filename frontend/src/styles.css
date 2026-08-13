@@ -464,3 +464,9 @@
 @media(max-width:620px){.review-stats{grid-template-columns:1fr 1fr;gap:10px}.review-stat strong{font-size:26px}}
 .review-open-card h3{margin:6px 0 7px;font-size:17px}
 .review-open-card p{max-width:64ch;margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+/* What became of an idea. A chip, not a banner: the card's subject is still
+   the idea, and the outcome is the answer to "can I use this?". */
+.idea-outcome{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding-top:11px;color:var(--muted);font-size:12.5px}
+.idea-outcome i{flex:0 0 auto;width:9px;height:9px;border-radius:50%}
+.idea-outcome strong{color:var(--ink)}
+.idea-empty{margin:0;border:1px dashed var(--line);border-radius:14px;padding:18px;color:var(--muted);font-size:13px;text-align:center}

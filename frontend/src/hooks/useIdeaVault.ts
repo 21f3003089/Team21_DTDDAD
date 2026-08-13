@@ -17,11 +17,15 @@ export function useIdeaVault(
   data: CreatorState,
   merge: (patch: Partial<CreatorState>) => void,
   applyMutation: (envelope: MutationEnvelope) => void,
-  onPlan: (direction: Direction) => Promise<void>,
+  onPlan: (direction: Direction, sourceIdeaId: string | null) => Promise<void>,
 ) {
   const [pulse, setPulse] = useState<PlatformPulse | null>(null);
   const [directions, setDirections] = useState<Direction[] | null>(null);
   const [directionSource, setDirectionSource] = useState("");
+  // Carried alongside the title so the project it becomes can point back at the
+  // exact idea. Matching on the title alone failed for two of the three
+  // directions, because the model rewrites the title in both of them.
+  const [directionIdeaId, setDirectionIdeaId] = useState<string | null>(null);
 
   const save = useMutation(api.saveIdea);
   const updateIdea = useMutation(api.updateIdea);
@@ -30,8 +34,20 @@ export function useIdeaVault(
   const generate = useMutation(api.directions);
   const plan = useMutation(onPlan);
 
-  const activeIdeas = data.ideas.filter((idea) => idea.status !== "archived");
-  const coveredCount = data.ideas.filter((idea) => idea.status === "covered").length;
+  const notArchived = data.ideas.filter((idea) => idea.status !== "archived");
+  // Three buckets, derived from the project each idea became rather than from a
+  // status field, so pausing or publishing a project moves the idea for free.
+  const outcomeOf = (idea: IdeaRecord) => data.ideaOutcomes[idea.id] ?? null;
+  const isRealised = (idea: IdeaRecord) =>
+    outcomeOf(idea)?.status === "published" || idea.status === "covered";
+  const isInProduction = (idea: IdeaRecord) => {
+    const outcome = outcomeOf(idea);
+    return Boolean(outcome) && !isRealised(idea);
+  };
+  const activeIdeas = notArchived.filter((idea) => !isRealised(idea) && !isInProduction(idea));
+  const inProduction = notArchived.filter(isInProduction);
+  const realisedIdeas = notArchived.filter(isRealised);
+  const coveredCount = realisedIdeas.length;
   const savedSignals = new Set(
     data.ideas.filter((idea) => idea.source === "platform_pulse").map((idea) => idea.analysis.title),
   );
@@ -52,6 +68,7 @@ export function useIdeaVault(
       const result = await generate.mutate({ idea, signal });
       setDirections(result.directions);
       setDirectionSource(idea.analysis.title);
+      setDirectionIdeaId(idea.id);
     } catch { /* surfaced via error */ }
   }
 
@@ -78,11 +95,11 @@ export function useIdeaVault(
   }
 
   async function createPlan(direction: Direction) {
-    try { await plan.mutate(direction); } catch { /* surfaced via error */ }
+    try { await plan.mutate(direction, directionIdeaId); } catch { /* surfaced via error */ }
   }
 
   return {
-    activeIdeas, coveredCount, savedSignals,
+    activeIdeas, inProduction, realisedIdeas, coveredCount, savedSignals, outcomeOf,
     pulse, directions, directionSource, dismissDirections: () => setDirections(null),
     addIdea, getDirections, toggleCovered, generatePulse, saveSignal, createPlan,
     saving: save.loading,

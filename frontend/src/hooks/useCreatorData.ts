@@ -22,6 +22,7 @@ const emptyState: CreatorState = {
   pastCycles: [],
   cycleReview: null,
   carriedForward: { coins: 0, streak: 0, badges: 0, ideas: 0, published: 0 },
+  ideaOutcomes: {},
 };
 
 /** Don't refetch more than once every 30s when a tab is focused repeatedly. */
@@ -100,6 +101,7 @@ export function useCreatorData(enabled = true) {
       if (envelope.cycle !== undefined) next.cycle = envelope.cycle;
       if (envelope.cycleReview !== undefined) next.cycleReview = envelope.cycleReview;
       if (envelope.carriedForward) next.carriedForward = envelope.carriedForward;
+      if (envelope.ideaOutcomes) next.ideaOutcomes = envelope.ideaOutcomes;
       if (envelope.pastCycles) next.pastCycles = envelope.pastCycles;
       if (envelope.profile) next.profile = envelope.profile;
       return next;

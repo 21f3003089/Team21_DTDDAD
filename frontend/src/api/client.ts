@@ -55,8 +55,9 @@ export const api = {
   directions: (input: { idea: IdeaRecord; signal?: PulseSignal | null }) =>
     request<{ directions: Direction[] }>("/content/generate", { method: "POST", body: input }),
 
-  createPlan: (direction: Direction) =>
-    request<Envelope<{ record: Project }>>("/plans", { method: "POST", body: { direction } }),
+  /** `sourceIdeaId` is what lets the Vault show what became of the idea. */
+  createPlan: (direction: Direction, sourceIdeaId?: string | null) =>
+    request<Envelope<{ record: Project }>>("/plans", { method: "POST", body: { direction, sourceIdeaId } }),
   updateTask: (projectId: string, taskId: string, patch: { done?: boolean; scheduledDate?: string | null; scheduledTime?: string | null; minutes?: number }) =>
     request<Envelope<{ project: Project }>>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: patch }),
   updateProject: (projectId: string, patch: { status?: string; focused?: boolean; publishTarget?: string | null }) =>

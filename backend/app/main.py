@@ -14,7 +14,7 @@ from .ai.security import PromptInjectionError, ensure_safe_user_text
 from .auth import COOKIE_NAME, SESSION_SECONDS, create_session, require_user
 from .config import get_settings
 from .events import COIN_RULES, COIN_VALUES, next_badge, refresh_derived, total_actions, weekly_activity
-from .projection import next_action, scheduled_items
+from .projection import idea_outcomes, next_action, scheduled_items
 from .review import carried_forward
 from .themes import catalogue
 from .logging_config import configure_logging
@@ -211,6 +211,8 @@ async def state(_: str = Depends(require_user)):
         "nextBadge": next_badge(current),
         "schedule": scheduled_items(current),
         "nextAction": next_action(current),
+        # What each Vault idea became, so an idea already made never looks unused.
+        "ideaOutcomes": idea_outcomes(current),
         # Static catalogue, shipped with the state the client already fetches, so
         # onboarding can offer goals instantly instead of waiting on a model.
         "themes": catalogue(),
@@ -321,7 +323,7 @@ async def content(payload: ContentInput):
 @app.post("/api/plans")
 async def plans(payload: PlanInput):
     try:
-        return await service.create_plan(payload.direction)
+        return await service.create_plan(payload.direction, payload.sourceIdeaId)
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
 

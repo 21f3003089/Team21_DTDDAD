@@ -13,7 +13,7 @@ interface IdeasProps {
   data: CreatorState;
   merge: (patch: Partial<CreatorState>) => void;
   applyMutation: (envelope: MutationEnvelope) => void;
-  onPlan: (direction: Direction) => Promise<void>;
+  onPlan: (direction: Direction, sourceIdeaId: string | null) => Promise<void>;
 }
 
 export function Ideas({ data, merge, applyMutation, onPlan }: IdeasProps) {
@@ -67,19 +67,36 @@ export function Ideas({ data, merge, applyMutation, onPlan }: IdeasProps) {
           </div>
         </Card>
 
-        <div className="section-title"><div><h2>Your Idea Vault</h2><p>{vault.activeIdeas.length} saved · {vault.coveredCount} covered</p></div></div>
+        <div className="section-title"><div><h2>Your Idea Vault</h2>
+          <p>{vault.activeIdeas.length} waiting · {vault.inProduction.length} in production · {vault.coveredCount} made</p>
+        </div></div>
         <div className="idea-list">
-          {vault.activeIdeas.map((idea) => <Card key={idea.id} className={`idea-card ${idea.status === "covered" ? "idea-card--covered" : ""}`}>
-            {idea.image && <img src={idea.image} alt="" />}
-            <div className="idea-card__meta"><span className="card-kicker">{idea.source === "platform_pulse" ? "Saved opportunity" : idea.analysis.type}</span>{idea.status === "covered" && <span className="covered-label"><CheckCircle2 size={13} /> Covered</span>}</div>
-            <h3>{idea.analysis.title}</h3><p>{idea.analysis.summary}</p>
-            <div className="tag-row">{idea.analysis.themes.map((theme) => <span key={theme}>{theme}</span>)}</div>
-            <div className="idea-actions">
-              <Button variant="secondary" loading={vault.generating} onClick={() => vault.getDirections(idea)}><Sparkles size={16} /> Build directions</Button>
-              <Button variant="ghost" loading={vault.updatingIdea} onClick={() => vault.toggleCovered(idea)}>{idea.status === "covered" ? <><RotateCcw size={15} /> Mark active</> : <><CheckCircle2 size={15} /> Mark covered</>}</Button>
-            </div>
-          </Card>)}
+          {vault.activeIdeas.map((idea) => <IdeaCard key={idea.id} idea={idea} vault={vault} />)}
+          {vault.activeIdeas.length === 0 && <p className="idea-empty">
+            Nothing waiting. Everything you have captured is already in production or made.
+          </p>}
         </div>
+
+        {/* An idea that has become something must stop looking like one nobody
+            touched. Two sections rather than one, because "being made" and
+            "already published" are different answers to "can I use this?". */}
+        {vault.inProduction.length > 0 && <>
+          <div className="section-title"><div><h2>In production</h2>
+            <p>Being made right now in the Planner.</p>
+          </div></div>
+          <div className="idea-list">
+            {vault.inProduction.map((idea) => <IdeaCard key={idea.id} idea={idea} vault={vault} />)}
+          </div>
+        </>}
+
+        {vault.realisedIdeas.length > 0 && <>
+          <div className="section-title"><div><h2>Made</h2>
+            <p>These became something you published. Kept so you can build on them, not repeat them.</p>
+          </div></div>
+          <div className="idea-list">
+            {vault.realisedIdeas.map((idea) => <IdeaCard key={idea.id} idea={idea} vault={vault} />)}
+          </div>
+        </>}
       </div>
 
       <aside>
@@ -117,4 +134,41 @@ export function Ideas({ data, merge, applyMutation, onPlan }: IdeasProps) {
       </Card>)}</div>
     </section>}
   </>;
+}
+
+/**
+ * One idea, and what became of it.
+ *
+ * The outcome chip is the whole point of the card: before it existed, an idea
+ * already published looked identical to one nobody had opened, so the Vault
+ * read as a pile rather than a pipeline.
+ */
+function IdeaCard({ idea, vault }: { idea: IdeaRecord; vault: ReturnType<typeof useIdeaVault> }) {
+  const outcome = vault.outcomeOf(idea);
+  const made = outcome?.status === "published" || idea.status === "covered";
+  return <Card className={`idea-card ${made ? "idea-card--covered" : ""}`}>
+    {idea.image && <img src={idea.image} alt="" />}
+    <div className="idea-card__meta">
+      <span className="card-kicker">{idea.source === "platform_pulse" ? "Saved opportunity" : idea.analysis.type}</span>
+      {made && <span className="covered-label"><CheckCircle2 size={13} /> Made</span>}
+    </div>
+    <h3>{idea.analysis.title}</h3><p>{idea.analysis.summary}</p>
+    {/* Guarded: a record saved before the analysis shape settled, or one the
+        model returned thin, must not blank the whole page. */}
+    <div className="tag-row">{(idea.analysis.themes ?? []).map((theme) => <span key={theme}>{theme}</span>)}</div>
+
+    {outcome && <div className="idea-outcome">
+      <i style={{ background: outcome.color }} />
+      <span>{made ? "Published as" : "Being made as"} <strong>{outcome.projectTitle}</strong></span>
+    </div>}
+
+    <div className="idea-actions">
+      <Button variant="secondary" loading={vault.generating} onClick={() => vault.getDirections(idea)}>
+        <Sparkles size={16} /> {made ? "Build a follow-up" : "Build directions"}
+      </Button>
+      <Button variant="ghost" loading={vault.updatingIdea} onClick={() => vault.toggleCovered(idea)}>
+        {idea.status === "covered" ? <><RotateCcw size={15} /> Reopen</> : <><CheckCircle2 size={15} /> Mark made</>}
+      </Button>
+    </div>
+  </Card>;
 }

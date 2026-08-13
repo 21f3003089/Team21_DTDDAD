@@ -282,6 +282,11 @@ class ContentInput(BaseModel):
 
 class PlanInput(BaseModel):
     direction: Direction
+    # Which Vault idea this direction came from. Optional so a legacy client
+    # still works, but without it the project can only be matched back to its
+    # idea by title — which fails whenever the model rewrites the title, as two
+    # of the three generated directions always do.
+    sourceIdeaId: str | None = None
 
 
 class PracticeInput(BaseModel):

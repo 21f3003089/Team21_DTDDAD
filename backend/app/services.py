@@ -8,7 +8,7 @@ from .ai.gemini import parse_data_url
 from .ai.security import ensure_safe_user_text
 from .config import get_settings
 from .events import EventType, next_badge, record_event, total_actions, weekly_activity
-from .projection import next_action, scheduled_items
+from .projection import idea_outcomes, next_action, scheduled_items
 from .review import carried_forward, cycle_review, roadmap_complete, week_is_complete
 from .scheduling import (
     build_recovery_plan,
@@ -136,7 +136,23 @@ def _find_project(state: dict[str, Any], project_id: str) -> dict[str, Any]:
 
 
 def _mark_source_idea_covered(state: dict[str, Any], project: dict[str, Any]) -> None:
-    """Match the published project back to the Vault idea that started it."""
+    """Close the loop from a published project back to the idea that started it.
+
+    This used to compare `direction.title` against `analysis.title` and nothing
+    else. That only ever worked for the one generated direction that reuses the
+    idea's title verbatim — pick either of the other two and the idea stayed
+    `active` forever: still offered as unused material, still counted as
+    uncovered, with no record that it had already become a published piece.
+
+    The id is now authoritative. The title match is kept only as a fallback for
+    projects created before the id existed.
+    """
+    source_id = project.get("sourceIdeaId")
+    if source_id:
+        for idea in state.get("ideas", []):
+            if idea.get("id") == source_id:
+                idea["status"] = "covered"
+                return
     title = project.get("direction", {}).get("title")
     if not title:
         return
@@ -221,6 +237,8 @@ def derived_state(state: dict[str, Any]) -> dict[str, Any]:
         "activity": weekly_activity(state),
         "totalActions": total_actions(state),
         "nextBadge": next_badge(state),
+        # So the Vault reflects a project being published or paused right away.
+        "ideaOutcomes": idea_outcomes(state),
         # Ticking the last milestone ends the cycle. If the cycle did not travel
         # with the mutation, the creator would finish their four weeks and the
         # review would stay invisible until they happened to reload.
@@ -683,7 +701,7 @@ class CreatorService:
             )
         )
 
-    async def create_plan(self, direction: Direction):
+    async def create_plan(self, direction: Direction, source_idea_id: str | None = None):
         state = await self.store.read()
         generated = await self.ai.generate_plan(
             PlanContext(
@@ -706,6 +724,9 @@ class CreatorService:
             **generated.model_dump(),
             "id": new_id("project"),
             "direction": direction.model_dump(),
+            # The Vault idea this grew out of. Recorded now, while the answer is
+            # known for certain, rather than reconstructed later from a title.
+            "sourceIdeaId": source_idea_id,
             "createdAt": datetime.now(UTC).isoformat(),
             "status": "active",
             "publishTarget": max(dated) if dated else None,

@@ -85,8 +85,8 @@ export default function App() {
                 data={data}
                 merge={merge}
                 applyMutation={applyMutation}
-                onPlan={async (direction: Direction) => {
-                  const result = await api.createPlan(direction);
+                onPlan={async (direction: Direction, sourceIdeaId: string | null) => {
+                  const result = await api.createPlan(direction, sourceIdeaId);
                   applyMutation({ ...result, project: result.record });
                   navigate(paths.planner);
                 }}

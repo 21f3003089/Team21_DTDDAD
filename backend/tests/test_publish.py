@@ -8,6 +8,7 @@ from app.services import (
     NeedsCheckError,
     NotReadyError,
     complete_product_events,
+    _mark_source_idea_covered,
 )
 
 from .fixtures import MemoryStore, project_fixture, roadmap_fixture
@@ -224,3 +225,63 @@ class TaskCompletionAdvancesRoadmapTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IdeaProjectLinkTests(unittest.IsolatedAsyncioTestCase):
+    """The return path from a published project to the idea that started it.
+
+    This used to be a title comparison, which only matched the one generated
+    direction that reuses the idea's title verbatim. Pick either of the other
+    two and the idea stayed `active` for ever.
+    """
+
+    def _state(self, direction_title: str, source_idea_id: str | None):
+        state = state_with()
+        state["ideas"] = [{
+            "id": "idea_1", "createdAt": now_iso(), "text": "note", "status": "active",
+            "source": "creator",
+            "analysis": {"title": "Why I stopped chasing meta builds", "summary": "s",
+                         "type": "Observation", "themes": [], "possibleAngles": []},
+        }]
+        state["projects"][0]["direction"] = {
+            "title": direction_title, "format": "Video", "audience": "a",
+            "rationale": "r", "hook": "h",
+        }
+        state["projects"][0]["sourceIdeaId"] = source_idea_id
+        return state
+
+    def test_a_rewritten_direction_title_still_covers_the_idea(self):
+        state = self._state("The mistake I made with meta builds", "idea_1")
+        _mark_source_idea_covered(state, state["projects"][0])
+        self.assertEqual(state["ideas"][0]["status"], "covered")
+
+    def test_legacy_projects_still_match_on_title(self):
+        """Projects created before the id existed must keep working."""
+        state = self._state("Why I stopped chasing meta builds", None)
+        _mark_source_idea_covered(state, state["projects"][0])
+        self.assertEqual(state["ideas"][0]["status"], "covered")
+
+    def test_a_legacy_project_with_a_rewritten_title_is_left_alone(self):
+        """Documents the limit of the fallback rather than guessing wrongly."""
+        state = self._state("Something else entirely", None)
+        _mark_source_idea_covered(state, state["projects"][0])
+        self.assertEqual(state["ideas"][0]["status"], "active")
+
+    def test_outcomes_report_what_each_idea_became(self):
+        state = self._state("Anything", "idea_1")
+        state["projects"][0].update({"id": "project_1", "title": "Meta builds video", "status": "active"})
+        outcomes = idea_outcomes(state)
+        self.assertEqual(outcomes["idea_1"]["projectTitle"], "Meta builds video")
+        self.assertEqual(outcomes["idea_1"]["status"], "active")
+
+    def test_a_published_attempt_wins_over_a_later_one(self):
+        state = self._state("Anything", "idea_1")
+        state["projects"] = [
+            {**state["projects"][0], "id": "p1", "title": "Published take", "status": "published"},
+            {**state["projects"][0], "id": "p2", "title": "Second take", "status": "active"},
+        ]
+        self.assertEqual(idea_outcomes(state)["idea_1"]["projectTitle"], "Published take")
+
+    def test_projects_without_a_source_idea_produce_no_outcome(self):
+        state = self._state("Anything", None)
+        self.assertEqual(idea_outcomes(state), {})

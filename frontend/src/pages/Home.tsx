@@ -1,177 +1,174 @@
-import { ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, PartyPopper, Sparkles } from "lucide-react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { addDays, formatLongDate, fromIsoDate, isoDate, projectColor, sameDay } from "../calendar";
-import { Button, Card, PageHeader } from "../components/ui";
-import { CreatorBot } from "../components/CreatorBot";
+import {
+  ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, PartyPopper, Sparkles,
+} from "lucide-react";
+import { Button, Card, Meter, PageHeader } from "../components/ui";
+import { addDays, formatLongDate, isoDate, sameDay, TYPE_COLOR } from "../calendar";
+import { useCompass } from "../store/store";
+import { scheduledOn, snapshot } from "../store/selectors";
 import { paths } from "../routes";
-import type { CreatorState, ScheduledItem } from "../types";
 
-export function Home({ data }: { data: CreatorState }) {
+/**
+ * Today.
+ *
+ * One decision, computed rather than enumerated. Everything below the hero is a
+ * read-only glance with a link to its real home — Home summarises the other
+ * tabs and never competes with them, which is the rule that stopped it from
+ * turning into a second planner.
+ */
+export function Home() {
   const navigate = useNavigate();
+  const { state, dispatch } = useCompass();
+  const view = useMemo(() => snapshot(state), [state]);
+
   const today = new Date();
   const todayIso = isoDate(today);
-  const days = Array.from({ length: 7 }, (_, index) => addDays(today, index));
+  const week = Array.from({ length: 7 }, (_, index) => addDays(today, index));
+  const todayItems = scheduledOn(view.states, todayIso);
+  const requiredTotal = view.states.filter((item) => item.milestone.required).length;
+  const requiredDone = view.states.filter((item) => item.milestone.required && item.done).length;
+  const name = state.profile?.displayName ?? "there";
 
-  // One shared projection over roadmap milestones AND production blocks, so
-  // Home, the Planner and Progress can no longer disagree about what is next.
-  const schedule = data.schedule.filter((item) => item.status !== "locked");
-  const nextAction = data.nextAction;
-  const todayItems = schedule.filter((item) => item.scheduledDate === todayIso);
-  const overdue = schedule.filter((item) => item.status !== "completed" && item.scheduledDate && item.scheduledDate < todayIso);
-
-  const focus = data.projects.find((project) => project.id === data.focusProjectId)
-    || data.projects.find((project) => project.status === "active");
-  const deadlines = data.projects
-    .filter((project) => project.status === "active" && project.publishTarget && project.publishTarget >= todayIso)
-    .sort((a, b) => (a.publishTarget || "").localeCompare(b.publishTarget || ""));
-  const nearestDeadline = deadlines[0];
-  const done = focus?.tasks.filter((task) => task.done).length || 0;
-  const total = focus?.tasks.length || 0;
-
-  function openPlanner(date?: Date) {
-    if (date) localStorage.setItem("planner-selected-date", isoDate(date));
-    navigate(paths.planner);
-  }
-
-  function goToNextAction() {
-    if (!nextAction) return openPlanner();
-    if (nextAction.scheduledDate) localStorage.setItem("planner-selected-date", nextAction.scheduledDate);
-    navigate(nextAction.route);
-  }
-
-  return <div className="home-studio">
+  return <div className="home">
     <PageHeader
-      eyebrow={new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(today)}
-      title="Your creative week, at a glance."
+      eyebrow={formatLongDate(today)}
+      title={`${greeting()}, ${name}.`}
       description="One well-placed block is enough to keep the work moving."
-      action={<div className="reward-pill"><Flame size={17} /> {data.rewards.streak} day rhythm</div>}
+      action={<div className="reward-pill"><Flame size={17} /> {view.streak} day rhythm</div>}
     />
 
-    {/* The end of four weeks outranks everything else on this screen, including
-        slipped blocks — there is no point nudging someone back into a cycle
-        that is already over. */}
-    {data.cycleReview && <button className="cycle-done-banner" onClick={() => navigate(paths.review)}>
-      <PartyPopper size={18} />
-      <span>
-        <strong>{data.cycleReview.reason === "finished"
-          ? `You finished all four weeks of cycle ${data.cycleReview.cycleNumber}`
-          : `Cycle ${data.cycleReview.cycleNumber} is over`}</strong>
-        <small>
-          {data.cycleReview.published} published · {data.cycleReview.milestones.done}/{data.cycleReview.milestones.total} milestones
-          · See how it went and set next month's goal.
-        </small>
-      </span>
-      <ArrowRight size={16} />
-    </button>}
+    {/* An ending outranks everything else on this screen — there is no point
+        nudging someone back into a cycle that is already over. */}
+    {view.status?.needsReview ? (
+      <button className="home-banner home-banner--done" onClick={() => navigate(paths.review)}>
+        <PartyPopper size={18} />
+        <span>
+          <strong>{view.status.workDone ? `You finished all four weeks of cycle ${view.status.number}` : `Cycle ${view.status.number} is over`}</strong>
+          <small>{view.published} published · {requiredDone}/{requiredTotal} milestones · See how it went and set next month's goal.</small>
+        </span>
+        <ArrowRight size={16} />
+      </button>
+    ) : view.overdue.length > 0 && (
+      <button className="home-banner home-banner--slip" onClick={() => dispatch({ type: "excuseDay", date: todayIso })}>
+        <LifeBuoy size={17} />
+        <span>
+          <strong>{view.overdue.length} thing{view.overdue.length === 1 ? "" : "s"} slipped past its day</strong>
+          <small>A plan changed, not your potential. Tap to forgive the gap and keep your rhythm intact.</small>
+        </span>
+        <ArrowRight size={16} />
+      </button>
+    )}
 
-    {overdue.length > 0 && !data.cycleReview && <button className="recovery-banner" onClick={() => openPlanner()}>
-      <LifeBuoy size={17} />
-      <span>
-        <strong>{overdue.length} block{overdue.length === 1 ? "" : "s"} slipped past</strong>
-        <small>A plan changed—not your potential. Recovery Mode can make the way back lighter.</small>
-      </span>
-      <ArrowRight size={16} />
-    </button>}
-
-    <section className="studio-hero">
-      <div className="studio-copy">
-        <span className="card-kicker">Today in your studio</span>
-        <h2>{nextAction?.title ?? "Start with something worth making."}</h2>
-        <p>{nextAction ? `${nextAction.detail} · ${nextAction.reason}` : "Choose an idea and Creator Compass will turn it into a workable production plan."}</p>
-        <Button variant="light" onClick={goToNextAction}>
-          {nextAction?.actionLabel ?? "Open next step"}<ArrowRight />
-        </Button>
-      </div>
-      <div className="studio-scene">
-        <span className="orbit orbit-one" /><span className="orbit orbit-two" />
-        <CreatorBot mood={todayItems.length ? "planning" : "idle"} label="Creator Compass robot planning the week" />
-        <div className="floating-note note-one">{todayItems.length}<small>today</small></div>
-        <div className="floating-note note-two">
-          {nearestDeadline ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(fromIsoDate(nearestDeadline.publishTarget!)) : "Clear"}
-          <small>deadline</small>
+    {view.next && !view.status?.needsReview && (
+      <section className="home-hero">
+        <div className="home-hero__copy">
+          <span className="card-kicker">Today · {view.next.milestone.minutes} minutes</span>
+          <h2>{view.next.milestone.title}</h2>
+          <p>{view.next.milestone.detail}</p>
+          <Button variant="light" onClick={() => navigate(view.next!.route)}>
+            {view.next.actionLabel} <ArrowRight size={16} />
+          </Button>
         </div>
+        <div className="home-hero__aside">
+          <span className="card-kicker">Week {view.next.milestone.week}</span>
+          <Meter
+            value={requiredDone} total={requiredTotal} tone="mint"
+            label="Cycle progress"
+          />
+          <small>{view.status?.daysRemaining} days left in this cycle</small>
+        </div>
+      </section>
+    )}
+
+    <section className="home-week">
+      <div className="home-week__head">
+        <div><span className="card-kicker">Next seven days</span><h2>What you planned</h2></div>
+        <button onClick={() => navigate(paths.plan)}>Open the plan <ArrowRight size={14} /></button>
+      </div>
+      <div className="home-week__strip">
+        {week.map((day) => {
+          const iso = isoDate(day);
+          const items = scheduledOn(view.states, iso);
+          const isWorkDay = state.profile!.days.includes(
+            day.toLocaleDateString("en-GB", { weekday: "short" }),
+          );
+          return (
+            <button
+              key={iso}
+              className={`${sameDay(day, today) ? "today" : ""} ${isWorkDay ? "workday" : ""}`}
+              onClick={() => navigate(paths.plan)}
+            >
+              <small>{day.toLocaleDateString(undefined, { weekday: "short" })}</small>
+              <strong>{day.getDate()}</strong>
+              <div className="home-week__dots">
+                {items.slice(0, 3).map((item) => (
+                  <i key={item.milestone.id} style={{ background: TYPE_COLOR[item.milestone.type] }} />
+                ))}
+              </div>
+              <span>{items.length ? `${items.length} planned` : isWorkDay ? "Free" : "Off"}</span>
+            </button>
+          );
+        })}
       </div>
     </section>
 
-    <section className="home-week-card">
-      <div className="home-week-head">
-        <div><span className="card-kicker">Seven-day runway</span><h2>Coming into focus</h2></div>
-        <button onClick={() => openPlanner()}>Full calendar <ArrowRight /></button>
-      </div>
-      <div className="home-week-strip">{days.map((day) => {
-        const dayItems = schedule.filter((item) => item.scheduledDate === isoDate(day));
-        return <button key={isoDate(day)} className={sameDay(day, today) ? "today" : ""} onClick={() => openPlanner(day)}>
-          <small>{new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(day)}</small>
-          <strong>{day.getDate()}</strong>
-          <div>{dayItems.slice(0, 3).map((item) => <i key={item.id} style={{ background: item.color }} />)}</div>
-          <span>{dayItems.length ? `${dayItems.length} block${dayItems.length > 1 ? "s" : ""}` : "Open"}</span>
-        </button>;
-      })}</div>
-    </section>
-
-    <div className="home-planner-grid">
-      <Card className="today-agenda">
+    <div className="home-grid">
+      <Card className="home-today">
         <div className="card-heading">
           <div><span className="card-kicker">Today</span><h3>{formatLongDate(today)}</h3></div>
-          <CalendarDays />
+          <CalendarDays size={18} />
         </div>
-        {todayItems.length
-          ? todayItems.map((item) => <AgendaRow key={item.id} item={item} onClick={() => openPlanner(today)} />)
-          : <div className="mini-empty"><Sparkles /><span>No blocks today. Your next move is ready when you are.</span></div>}
-      </Card>
-
-      <Card className="deadline-card">
-        <span className="card-kicker">Nearest deadline</span>
-        {nearestDeadline ? <>
-          <div className="deadline-date">
-            <strong>{fromIsoDate(nearestDeadline.publishTarget!).getDate()}</strong>
-            <span>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(fromIsoDate(nearestDeadline.publishTarget!))}</span>
-          </div>
-          <h3>{nearestDeadline.title}</h3>
-          <p>{nearestDeadline.tasks.filter((task) => !task.done).length} blocks left before publish.</p>
-          <div className="deadline-progress">
-            <i style={{
-              width: `${nearestDeadline.tasks.length ? (nearestDeadline.tasks.filter((task) => task.done).length / nearestDeadline.tasks.length) * 100 : 0}%`,
-              background: projectColor(nearestDeadline),
-            }} />
-          </div>
-        </> : (
-          /* A date badge with no date is just a coloured square. An empty state
-             needs its own shape, not the filled state's shape emptied out. */
-          <div className="deadline-empty">
-            <Check size={18} />
+        {todayItems.length ? todayItems.map((item) => (
+          <button key={item.milestone.id} className="agenda-row" onClick={() => navigate(item.route)}>
+            <i style={{ background: TYPE_COLOR[item.milestone.type] }} />
             <div>
-              <h3>No deadline pressure</h3>
-              <p>Your active projects have room to move.</p>
+              <strong>{item.milestone.title}</strong>
+              <small>{item.milestone.minutes} min</small>
             </div>
+            <span>{item.done ? <Check size={15} /> : <Clock3 size={15} />}</span>
+          </button>
+        )) : (
+          <div className="mini-empty">
+            <Sparkles size={18} />
+            <span>Nothing scheduled today. Your next move is ready when you are.</span>
           </div>
         )}
       </Card>
 
-      <Card className="focus-progress">
-        <span className="card-kicker">Focus project</span>
-        <h3>{focus?.title || "No project yet"}</h3>
-        <div
-          className="focus-ring"
-          style={{
-            "--progress": `${total ? (done / total) * 360 : 0}deg`,
-            "--project": focus ? projectColor(focus) : "#7c5cff",
-          } as React.CSSProperties}
-        >
-          <strong>{done}/{total}</strong><small>blocks</small>
-        </div>
-        <Button variant="ghost" onClick={() => (focus ? openPlanner() : navigate(paths.ideas))}>
-          {focus ? "View project" : "Find an idea"}<ArrowRight />
-        </Button>
+      <Card className="home-piece">
+        <span className="card-kicker">In production</span>
+        {view.piece ? <>
+          <h3>{view.piece.title}</h3>
+          <p>{view.piece.format}</p>
+          <ul className="piece-checklist">
+            <li className={view.piece.draft.trim().split(/\s+/).filter(Boolean).length >= 40 ? "done" : ""}>
+              <Check size={13} /> Draft written
+            </li>
+            <li className={view.piece.check ? "done" : ""}><Check size={13} /> Checked</li>
+            <li className={view.piece.publishedAt ? "done" : ""}><Check size={13} /> Published</li>
+          </ul>
+          <Button variant="ghost" onClick={() => navigate(paths.studio)}>Open the Studio <ArrowRight size={14} /></Button>
+        </> : <>
+          <h3>Nothing yet</h3>
+          <p>Choose an angle in your Vault and it appears here.</p>
+          <Button variant="ghost" onClick={() => navigate(paths.ideas)}>Open the Vault <ArrowRight size={14} /></Button>
+        </>}
+      </Card>
+
+      <Card className="home-vault">
+        <span className="card-kicker">Your Vault</span>
+        <h3>{state.ideas.filter((idea) => idea.status === "captured").length} ready to make</h3>
+        <p>{state.ideas.length} captured in total · {view.published} published</p>
+        <Button variant="ghost" onClick={() => navigate(paths.ideas)}>Capture something <ArrowRight size={14} /></Button>
       </Card>
     </div>
   </div>;
 }
 
-function AgendaRow({ item, onClick }: { item: ScheduledItem; onClick: () => void }) {
-  return <button onClick={onClick}>
-    <i style={{ background: item.color }} />
-    <div><strong>{item.title}</strong><small>{item.projectTitle} · {item.durationMinutes}m</small></div>
-    <span>{item.status === "completed" ? <Check /> : item.scheduledTime ? <><Clock3 />{item.scheduledTime}</> : "Flexible"}</span>
-  </button>;
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
 }

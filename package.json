@@ -1,21 +1,13 @@
 {
   "name": "creator-compass",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Creator Compass React and FastAPI application",
+  "description": "Creator Compass — a frontend-only, high-fidelity prototype. No server, no API keys; state lives in localStorage so it survives a refresh.",
   "scripts": {
-    "frontend:install": "npm --prefix frontend install",
-    "frontend:dev": "npm --prefix frontend run dev",
-    "frontend:build": "npm --prefix frontend run build",
-    "frontend:typecheck": "npm --prefix frontend run typecheck",
-    "backend:dev": "uvicorn app.main:app --app-dir backend --reload --port 4173",
-    "backend:test": "cd backend && python -m unittest discover -s tests -t .",
-    "e2e:install": "npm --prefix e2e install && npm --prefix e2e run install-browsers",
-    "e2e": "npm --prefix e2e test",
-    "seed:demo": "docker compose -f compose.dev.yaml exec -T backend python /app/scripts/seed_demo.py",
-    "dev": "echo 'Run npm run backend:dev and npm run frontend:dev in separate terminals'",
-    "docker": "docker compose up --build",
-    "docker:dev": "docker compose -f compose.dev.yaml up --build",
-    "docker:dev:down": "docker compose -f compose.dev.yaml down"
+    "install:all": "npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "typecheck": "npm --prefix frontend run typecheck"
   }
 }

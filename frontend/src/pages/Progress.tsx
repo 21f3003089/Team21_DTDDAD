@@ -1,114 +1,213 @@
-import { ArrowRight, Award, CheckCircle2, Flame, Lightbulb, LifeBuoy, Mic, RotateCcw, Sparkles, Target, UserCheck } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Card, PageHeader } from "../components/ui";
+import {
+  Award, BookOpen, Check, Coins, Flame, LifeBuoy, Lightbulb, Mic,
+  PenSquare, Rocket, ShieldCheck, Sparkles, Target, UserCheck,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Button, Card, EmptyState, Meter, PageHeader, SectionTitle } from "../components/ui";
+import {
+  badges, coinHistory, coins, COIN_RULES, nextBadge, streak, totalActions, weeklyActivity,
+} from "../store/rewards";
+import { useCompass } from "../store/store";
+import { snapshot } from "../store/selectors";
 import { paths } from "../routes";
-import type { CreatorState } from "../types";
 
-/** Icons for the reward rules the server publishes. */
-const RULE_ICONS: Record<string, LucideIcon> = {
-  idea: Lightbulb,
-  task: CheckCircle2,
-  practice: Mic,
-  recovery: RotateCcw,
-  publish: Sparkles,
-  profile: UserCheck,
+/**
+ * Progress: the habit tracker, and the only place reflections live.
+ *
+ * Every number is derived from the event log rather than stored, which is what
+ * makes the chart trustworthy — it used to be a hardcoded array of seven
+ * numbers that never changed no matter what the creator did.
+ *
+ * The framing is deliberate too: actions you control, never reach. There is no
+ * follower count anywhere in this app, and this is the screen where its absence
+ * is most conspicuous and most on purpose.
+ */
+
+const RULE_ICON: Record<string, LucideIcon> = {
+  idea: Lightbulb, angle: Sparkles, draft: PenSquare, practice: Mic,
+  check: ShieldCheck, publish: Rocket, reflect: BookOpen, recovery: LifeBuoy, profile: UserCheck,
 };
 
-export function Progress({ data }: { data: CreatorState }) {
+const PROMPTS = [
+  "What felt different this week?",
+  "What did you avoid, and why?",
+  "What would you do the same again?",
+  "What took longer than you expected?",
+  "What are you glad you published?",
+];
+
+export function Progress() {
   const navigate = useNavigate();
-  const { rewards, activity, coinRules, nextBadge, totalActions } = data;
-  // Every number below now comes from the persisted event log. The chart used to
-  // be `[2, 4, 1, 5, 3, 6, 4]` and the action count a hardcoded "25", regardless
-  // of what the creator had actually done.
+  const { state, dispatch } = useCompass();
+  const view = useMemo(() => snapshot(state), [state]);
+
+  const [body, setBody] = useState("");
+  const [prompt, setPrompt] = useState(PROMPTS[0]);
+
+  const activity = weeklyActivity(state);
   const peak = Math.max(1, ...activity.map((day) => day.count));
-  const badgeProgress = nextBadge?.target ? Math.min(100, ((nextBadge.current ?? 0) / nextBadge.target) * 100) : 0;
-  const excused = rewards.excusedDays?.length ?? 0;
+  const earned = badges(state);
+  const upcoming = nextBadge(state);
+  const history = coinHistory(state);
+  const currentWeek = view.next?.milestone.week ?? 4;
+
+  function writeReflection() {
+    if (body.trim().length < 10) return;
+    dispatch({ type: "writeReflection", week: currentWeek, prompt, body: body.trim() });
+    setBody("");
+  }
 
   return <>
     <PageHeader
-      eyebrow="Creator progress"
+      eyebrow="Habit tracker"
       title="Actions build the habit."
-      description="Views fluctuate. Practice and publishing rhythm are yours to grow."
-      action={<Button onClick={() => navigate(paths.planner)}>Continue creating <ArrowRight size={16} /></Button>}
+      description="Views fluctuate and none of them are yours to control. Everything counted here is."
+      action={<Button onClick={() => navigate(paths.plan)}>Back to the plan</Button>}
     />
+
     <div className="stats-grid">
-      <Card><Flame /><strong>{rewards.streak}</strong><span>day creator rhythm</span></Card>
-      <Card><Target /><strong>{rewards.coins}</strong><span>creator coins</span></Card>
-      <Card><Award /><strong>{rewards.badges.length}</strong><span>badges earned</span></Card>
+      <Card><Flame /><strong>{streak(state)}</strong><span>day rhythm</span></Card>
+      <Card><Coins /><strong>{coins(state)}</strong><span>creator coins</span></Card>
+      <Card><Award /><strong>{earned.length}</strong><span>badges earned</span></Card>
+      <Card><Rocket /><strong>{view.published}</strong><span>{view.published === 1 ? "piece published" : "pieces published"}</span></Card>
     </div>
+
     <div className="progress-layout">
-      <div>
+      <div className="progress-main">
         <Card className="activity-card">
           <div className="card-heading">
-            <div><span className="card-kicker">Last seven days</span><h2>Creator actions</h2></div>
-            <strong>{totalActions} <small>total</small></strong>
+            <div><span className="card-kicker">Last seven days</span><h2>What you actually did</h2></div>
+            <strong>{totalActions(state)} <small>total</small></strong>
           </div>
-          <div className="activity-chart">{activity.map((day) => <div key={day.date} title={`${day.count} on ${day.date}`}>
-            <i style={{ height: `${(day.count / peak) * 100}%` }} />
-            <span>{day.weekday.slice(0, 1)}</span>
-          </div>)}</div>
-          {activity.every((day) => day.count === 0) && <p className="activity-empty">
-            No actions logged yet. Completing a block, saving an idea or publishing all show up here.
-          </p>}
-          {excused > 0 && <p className="activity-excused">
-            <LifeBuoy size={14} /> {excused} day{excused === 1 ? "" : "s"} protected by Recovery Mode.
-          </p>}
+          <div className="activity-chart">
+            {activity.map((day) => (
+              <div key={day.date} title={`${day.count} on ${day.date}`}>
+                <i
+                  className={day.excused ? "excused" : ""}
+                  style={{ height: `${Math.max(4, (day.count / peak) * 100)}%` }}
+                />
+                <span>{day.weekday.slice(0, 1)}</span>
+              </div>
+            ))}
+          </div>
+          {activity.every((day) => day.count === 0) && (
+            <p className="activity-empty">
+              Nothing logged yet. Capturing an idea, drafting, practising or publishing all show up here.
+            </p>
+          )}
+          {state.excusedDays.length > 0 && (
+            <p className="activity-excused">
+              <LifeBuoy size={14} /> {state.excusedDays.length} day
+              {state.excusedDays.length === 1 ? "" : "s"} protected by Recovery Mode — they do not break your rhythm.
+            </p>
+          )}
+        </Card>
+
+        <Card className="reflect-card">
+          <SectionTitle title="Reflection" sub="Two lines is enough. Nobody else reads this." />
+          <div className="reflect-prompts">
+            {PROMPTS.slice(0, 3).map((item) => (
+              <button key={item} className={prompt === item ? "selected" : ""} onClick={() => setPrompt(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+          <textarea
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder={prompt}
+          />
+          <div className="reflect-foot">
+            <small>{body.trim().length < 10 ? "A sentence or two" : "Ready"}</small>
+            <Button disabled={body.trim().length < 10} onClick={writeReflection}>Save reflection</Button>
+          </div>
+
+          {state.reflections.length > 0 && (
+            <div className="reflection-list">
+              {state.reflections.slice(0, 4).map((item) => (
+                <div key={item.id} className="reflection">
+                  <span className="card-kicker">Week {item.week} · {new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                  <strong>{item.prompt}</strong>
+                  <p>{item.body}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
 
         <Card className="badges-card">
-          <div className="card-heading"><div><span className="card-kicker">Achievements</span><h2>Your badges</h2></div></div>
-          <div>{rewards.badges.length
-            ? rewards.badges.map((badge) => <span key={badge}>🏅 <strong>{badge}</strong></span>)
-            : <span className="badges-empty">No badges yet — finishing a roadmap week earns the first one.</span>}
-          </div>
-          {nextBadge && <div className="next-badge">
-            <div className="next-badge__meta"><strong>Next: {nextBadge.name}</strong><small>{nextBadge.requirement}</small></div>
-            {/* Only coin-threshold badges have a measurable bar; the rest are
-                simply "do this thing". */}
-            {nextBadge.target !== undefined && <>
-              <span>{nextBadge.current}/{nextBadge.target}</span>
-              <div className="next-badge__bar"><i style={{ width: `${badgeProgress}%` }} /></div>
-            </>}
-          </div>}
-        </Card>
-
-        {/* Lives in the main column rather than the sidebar so the two columns
-            carry comparable weight; stacked in the aside it left the left half
-            of a wide screen empty below the badges. */}
-        <Card className="recovery-nudge">
-          <span className="card-kicker">Need a restart?</span>
-          <div className="recovery-nudge__body">
-            <div>
-              <h2>Recovery Mode</h2>
-              <p>If the week got away from you, Recovery Mode can make the next step lighter without costing your rhythm.</p>
+          <SectionTitle title="Badges" />
+          {earned.length ? (
+            <div className="badge-row">
+              {earned.map((badge) => (
+                <span key={badge.name} className="badge">
+                  <Award size={15} />
+                  <strong>{badge.name}</strong>
+                  <small>{badge.blurb}</small>
+                </span>
+              ))}
             </div>
-            <Button variant="ghost" onClick={() => navigate(paths.planner)}><LifeBuoy size={15} /> Open Recovery Mode</Button>
-          </div>
+          ) : (
+            <EmptyState title="None yet" body="Capturing your first idea earns the first one — it is not a high bar on purpose." />
+          )}
+
+          {upcoming && (
+            <div className="next-badge">
+              <div><strong>Next: {upcoming.name}</strong><small>{upcoming.blurb}</small></div>
+              {upcoming.target > 0 && <Meter value={upcoming.current} total={upcoming.target} tone="amber" />}
+            </div>
+          )}
         </Card>
       </div>
-      <aside>
+
+      <aside className="progress-aside">
         <Card className="coin-guide">
           <span className="card-kicker">Creator coins</span>
-          <h2>How to earn coins</h2>
-          <p>Coins reward actions you control—not views or follower counts.</p>
-          {/* Rendered from the server's reward table, so the screen cannot
-              advertise a reward the backend does not actually grant. */}
-          <div>{coinRules.map((rule) => {
-            const Icon = RULE_ICONS[rule.icon] ?? Sparkles;
-            return <div key={rule.event}><span><Icon size={16} /></span><strong>{rule.label}</strong><em>+{rule.amount}</em></div>;
-          })}</div>
+          <h2>How you earn them</h2>
+          <p>Coins reward actions you control. There is nothing here for views, and there never will be.</p>
+          <div className="coin-rules">
+            {COIN_RULES.map((rule) => {
+              const Icon = RULE_ICON[rule.icon] ?? Sparkles;
+              return (
+                <div key={rule.event}>
+                  <span><Icon size={15} /></span>
+                  <strong>{rule.label}</strong>
+                  <em>+{rule.amount}</em>
+                </div>
+              );
+            })}
+          </div>
         </Card>
 
         <Card className="coin-history">
-          <span className="card-kicker">Recent activity</span>
+          <span className="card-kicker">Recent</span>
           <h2>Coin history</h2>
-          {rewards.coinHistory?.length
-            ? rewards.coinHistory.slice(0, 6).map((item, index) => <div key={`${item.label}-${index}`}>
-              <span className={item.amount > 0 ? "positive" : "negative"}>{item.amount > 0 ? "+" : ""}{item.amount}</span>
-              <div><strong>{item.label}</strong><small>{item.amount > 0 ? "Earned" : "Reversed"}</small></div>
-            </div>)
-            : <p className="history-empty">Your earned coins will appear here as you work.</p>}
+          {history.length ? history.slice(0, 8).map((item, index) => (
+            <div key={`${item.at}-${index}`} className="coin-row">
+              <span className="positive">+{item.amount}</span>
+              <div>
+                <strong>{item.label}</strong>
+                <small>{new Date(item.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>
+              </div>
+            </div>
+          )) : <p className="history-empty">Coins you earn will appear here.</p>}
+        </Card>
+
+        <Card className="rhythm-card">
+          <span className="card-kicker">Your rhythm</span>
+          <p>
+            A streak counts days you did something real. Days forgiven by Recovery Mode count too —
+            a gap you owned is not a gap you failed.
+          </p>
+          <div className="rhythm-days">
+            {activity.map((day) => (
+              <i key={day.date} className={day.count > 0 ? "on" : day.excused ? "excused" : ""} title={day.date}>
+                {day.count > 0 ? <Check size={11} /> : null}
+              </i>
+            ))}
+          </div>
         </Card>
       </aside>
     </div>

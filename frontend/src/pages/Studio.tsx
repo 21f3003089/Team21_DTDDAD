@@ -1,0 +1,274 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertTriangle, ArrowRight, Check, CheckCircle2, Lightbulb, Mic, PenSquare,
+  Rocket, ShieldCheck, Sparkles, Wand2,
+} from "lucide-react";
+import { Button, Card, EmptyState, Modal, PageHeader, ScorePill, Toast } from "../components/ui";
+import { useCompass } from "../store/store";
+import { snapshot } from "../store/selectors";
+import { paths } from "../routes";
+import type { CheckDimension, Piece } from "../types";
+
+/**
+ * The Studio: where a chosen angle becomes something published.
+ *
+ * A pipeline, not a set of sibling cards. Draft → check → publish are stages of
+ * one job, and an earlier build laid them out as three equal panels, which made
+ * them look like alternatives you chose between. Here the stage you are on is
+ * the one that is open, and the others collapse to a summary.
+ *
+ * The draft saves as you type. Losing a draft to a stray navigation is the
+ * single most expensive failure this screen could have.
+ */
+
+const STAGES = ["Draft", "Check", "Publish"] as const;
+type Stage = (typeof STAGES)[number];
+
+export function Studio() {
+  const navigate = useNavigate();
+  const { state, dispatch } = useCompass();
+  const view = useMemo(() => snapshot(state), [state]);
+  const piece = view.piece;
+
+  const [draft, setDraft] = useState(piece?.draft ?? "");
+  const [stage, setStage] = useState<Stage>("Draft");
+  const [confirming, setConfirming] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Switching pieces (publishing one, starting the next) must load the new text.
+  useEffect(() => { setDraft(piece?.draft ?? ""); }, [piece?.id]);
+
+  // Autosave, debounced. The check is cleared by the reducer on every edit,
+  // because a score that describes an older draft is worse than no score.
+  useEffect(() => {
+    if (!piece || draft === piece.draft) return;
+    const timer = window.setTimeout(() => dispatch({ type: "saveDraft", pieceId: piece.id, draft }), 600);
+    return () => window.clearTimeout(timer);
+  }, [draft, piece, dispatch]);
+
+  function flash(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2600);
+  }
+
+  if (!piece) {
+    return <>
+      <PageHeader eyebrow="The Studio" title="Nothing in production yet." />
+      <EmptyState
+        icon={<Lightbulb size={22} />}
+        title="Pick an angle first"
+        body="The Studio opens once you choose which idea to make. Your Vault is where that happens."
+        action={<Button onClick={() => navigate(paths.ideas)}>Open the Vault <ArrowRight size={15} /></Button>}
+      />
+    </>;
+  }
+
+  const wordCount = draft.trim().split(/\s+/).filter(Boolean).length;
+  const draftReady = wordCount >= 40;
+  const check = piece.check;
+  const published = Boolean(piece.publishedAt);
+
+  return <>
+    {toast && <Toast message={toast} />}
+
+    <PageHeader
+      eyebrow={`In production · ${piece.format}`}
+      title={piece.title}
+      description={`“${piece.hook}”`}
+      action={
+        <Button variant="ghost" onClick={() => navigate(paths.practice)}>
+          <Mic size={16} /> Rehearse it
+        </Button>
+      }
+    />
+
+    {/* The pipeline. Each stage shows its own state, so you can see where you
+        are without opening anything. */}
+    <div className="pipeline">
+      {STAGES.map((name, index) => {
+        const done = index === 0 ? draftReady : index === 1 ? Boolean(check) : published;
+        const active = stage === name;
+        return (
+          <button
+            key={name}
+            className={`pipeline__stage ${active ? "active" : ""} ${done ? "done" : ""}`}
+            onClick={() => setStage(name)}
+          >
+            <span className="pipeline__mark">{done ? <Check size={14} /> : index + 1}</span>
+            <span className="pipeline__label">
+              <strong>{name}</strong>
+              <small>
+                {index === 0 && `${wordCount} words`}
+                {index === 1 && (check ? `${check.overall}/100` : "not run")}
+                {index === 2 && (published ? "published" : "not yet")}
+              </small>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+
+    {stage === "Draft" && (
+      <Card className="studio-draft">
+        <div className="studio-draft__head">
+          <div>
+            <span className="card-kicker">Write it badly on purpose</span>
+            <p>Editing a bad draft is easier than starting a good one. It saves as you type.</p>
+          </div>
+          <span className={`word-count ${draftReady ? "ok" : ""}`}>{wordCount} / 40 words</span>
+        </div>
+        <textarea
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder={`Open on the most surprising thing you know about this.\n\nThen: what you did, what changed, what you would tell someone starting.`}
+        />
+        <div className="studio-draft__foot">
+          <small>{piece.draftUpdatedAt ? "Saved" : "Not saved yet"}</small>
+          <Button disabled={!draftReady} onClick={() => { setStage("Check"); }}>
+            Next: check it <ArrowRight size={15} />
+          </Button>
+        </div>
+      </Card>
+    )}
+
+    {stage === "Check" && (
+      <div className="studio-check">
+        {!draftReady && (
+          <Card className="studio-blocked">
+            <AlertTriangle size={18} />
+            <div>
+              <strong>There is not enough draft to check yet.</strong>
+              <p>Write at least 40 words and the check will have something to work with.</p>
+            </div>
+            <Button variant="secondary" onClick={() => setStage("Draft")}>Back to the draft</Button>
+          </Card>
+        )}
+
+        {draftReady && !check && (
+          <Card className="studio-runcheck">
+            <ShieldCheck size={22} />
+            <h3>Run the pre-publish check</h3>
+            <p>
+              Hook, clarity, audience fit, caption and claims — measured from what you actually wrote.
+              It never predicts how the piece will perform.
+            </p>
+            <Button onClick={() => { dispatch({ type: "runCheck", pieceId: piece.id }); flash("Checked"); }}>
+              <Wand2 size={16} /> Check my draft
+            </Button>
+          </Card>
+        )}
+
+        {check && <>
+          <Card className={`check-summary ${check.ready ? "ready" : "not-ready"}`}>
+            <div>
+              <span className="card-kicker">Pre-publish check</span>
+              <h3>{check.ready ? "Ready to publish." : "Worth one more pass."}</h3>
+              <p>{check.safetyNote}</p>
+            </div>
+            <ScorePill score={check.overall} size="lg" />
+          </Card>
+
+          <div className="check-grid">
+            <Dimension label="Hook" item={check.hook} />
+            <Dimension label="Clarity" item={check.clarity} />
+            <Dimension label="Audience fit" item={check.audienceFit} />
+            <Dimension label="Caption" item={check.caption} />
+            <Dimension label="Claims" item={check.claims} />
+          </div>
+
+          {check.suggestedOpening && (
+            <Card className="check-suggestion">
+              <span className="card-kicker">Try opening on</span>
+              <blockquote>{check.suggestedOpening}</blockquote>
+            </Card>
+          )}
+
+          <div className="studio-actions">
+            <Button variant="secondary" onClick={() => setStage("Draft")}><PenSquare size={15} /> Revise the draft</Button>
+            <Button onClick={() => setStage("Publish")}>Go to publish <ArrowRight size={15} /></Button>
+          </div>
+        </>}
+      </div>
+    )}
+
+    {stage === "Publish" && (
+      <Card className="studio-publish">
+        {published ? <>
+          <span className="publish-done"><CheckCircle2 size={26} /></span>
+          <h3>This one is out.</h3>
+          <p>
+            Published {new Date(piece.publishedAt!).toLocaleDateString(undefined, { month: "long", day: "numeric" })}.
+            {piece.selfReported && " You posted it outside the app and told us — that counts the same."}
+          </p>
+          <div className="studio-actions">
+            <Button onClick={() => navigate(paths.plan)}>Back to the plan <ArrowRight size={15} /></Button>
+            <Button variant="ghost" onClick={() => dispatch({ type: "unpublish", pieceId: piece.id })}>
+              Undo publish
+            </Button>
+          </div>
+        </> : <>
+          <span className="card-kicker">The last step</span>
+          <h3>Publish “{piece.title}”</h3>
+          <p>
+            Done beats perfect. Post it on {state.profile!.platform}, then mark it here so your plan and
+            your rhythm stay honest.
+          </p>
+
+          {check && !check.ready && (
+            <div className="publish-warning">
+              <AlertTriangle size={15} />
+              <span>The check scored {check.overall}. You can publish anyway — it is your call, not the app's.</span>
+            </div>
+          )}
+          {!check && (
+            <div className="publish-warning">
+              <AlertTriangle size={15} />
+              <span>You have not run the check. Publishing without it is allowed, just not advised.</span>
+            </div>
+          )}
+
+          <div className="studio-actions">
+            <Button onClick={() => setConfirming(true)}><Rocket size={16} /> I published it</Button>
+            {!check && draftReady && (
+              <Button variant="secondary" onClick={() => setStage("Check")}>Run the check first</Button>
+            )}
+          </div>
+        </>}
+      </Card>
+    )}
+
+    {confirming && (
+      <Modal title="Mark as published" onClose={() => setConfirming(false)}>
+        <p className="modal-lead">
+          Creator Compass cannot see your {state.profile!.platform} account, so this is your word — and
+          your word is enough. It advances your plan and your rhythm exactly as if we had watched you do it.
+        </p>
+        <div className="modal-actions">
+          <Button variant="ghost" onClick={() => setConfirming(false)}>Not yet</Button>
+          <Button onClick={() => {
+            dispatch({ type: "publish", pieceId: piece.id, selfReported: true });
+            setConfirming(false);
+            flash("Published — that's one out");
+          }}>
+            <Sparkles size={16} /> Yes, it's live
+          </Button>
+        </div>
+      </Modal>
+    )}
+  </>;
+}
+
+function Dimension({ label, item }: { label: string; item: CheckDimension }) {
+  const tone = item.score >= 75 ? "good" : item.score >= 55 ? "fair" : "poor";
+  return (
+    <Card className={`check-dimension check-dimension--${tone}`}>
+      <div className="check-dimension__head">
+        <strong>{label}</strong>
+        <ScorePill score={item.score} size="sm" />
+      </div>
+      <p>{item.verdict}</p>
+      {item.fix && <span className="check-dimension__fix"><Wand2 size={12} /> {item.fix}</span>}
+    </Card>
+  );
+}

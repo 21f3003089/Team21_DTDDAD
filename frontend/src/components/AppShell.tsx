@@ -1,21 +1,45 @@
-import { BarChart3, Compass, Home, Lightbulb, ListTodo, Sparkles } from "lucide-react";
+import {
+  BarChart3, CalendarRange, Flame, Home, Lightbulb, Mic, PenSquare,
+  Settings2, Sparkles, Trophy,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { LogOut as LogOutIcon, Settings2 } from "lucide-react";
 import { paths } from "../routes";
+import { useCompass } from "../store/store";
+import { snapshot } from "../store/selectors";
+import { useMemo } from "react";
 
-const nav: Array<[string, string, LucideIcon]> = [
-  [paths.home, "Home", Home],
-  [paths.roadmap, "Roadmap", Compass],
+/**
+ * The frame around every screen.
+ *
+ * The sidebar carries live counts rather than being a static list of links.
+ * That is the difference between navigation and orientation: "Ideas 3" tells
+ * you there is something to work with, and a dot on Studio tells you a draft is
+ * waiting — neither requires opening the tab to find out.
+ */
+const NAV: Array<[string, string, LucideIcon]> = [
+  [paths.home, "Today", Home],
+  [paths.plan, "The plan", CalendarRange],
   [paths.ideas, "Ideas", Lightbulb],
-  [paths.planner, "Planner", ListTodo],
+  [paths.studio, "Studio", PenSquare],
+  [paths.practice, "Practice", Mic],
   [paths.progress, "Progress", BarChart3],
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : "");
 
-export function AppShell({ username, onLogout, pathname }: { username: string; onLogout: () => Promise<void>; pathname: string }) {
+export function AppShell({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
+  const { state } = useCompass();
+  const view = useMemo(() => snapshot(state), [state]);
+
+  const badgeFor: Record<string, string | null> = {
+    [paths.ideas]: state.ideas.filter((idea) => idea.status === "captured").length.toString(),
+    [paths.studio]: view.piece && !view.piece.publishedAt ? "•" : null,
+    [paths.practice]: state.practice.length ? String(state.practice.length) : null,
+    [paths.plan]: view.status?.needsReview ? "✓" : null,
+  };
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -23,37 +47,55 @@ export function AppShell({ username, onLogout, pathname }: { username: string; o
           <span className="brand__mark"><Sparkles size={20} /></span>
           <span><strong>Creator Compass</strong><small>Create with clarity</small></span>
         </button>
+
         <nav>
-          {nav.map(([path, label, Icon]) => (
-            <NavLink key={path} to={path} className={linkClass}>
-              <Icon size={19} /><span>{label}</span>
-            </NavLink>
-          ))}
+          {NAV.map(([path, label, Icon]) => {
+            const badge = badgeFor[path];
+            return (
+              <NavLink key={path} to={path} className={linkClass}>
+                <Icon size={19} /><span>{label}</span>
+                {badge && badge !== "0" && <em className="nav-badge">{badge}</em>}
+              </NavLink>
+            );
+          })}
         </nav>
-        {/* The avatar used to be a bare logout button: one stray click ended the
-            session, and nothing anywhere linked to Settings. */}
+
+        {/* Streak and coins live here rather than only on Progress, because the
+            point of a rhythm is that you can see it without going to look. */}
+        <div className="sidebar__stats">
+          <div><Flame size={15} /><strong>{view.streak}</strong><small>day rhythm</small></div>
+          <div><Trophy size={15} /><strong>{view.coins}</strong><small>coins</small></div>
+        </div>
+
         <div className="sidebar__account">
           <NavLink to={paths.settings} className={linkClass}>
-            <span className="avatar">{username.slice(0, 2).toUpperCase()}</span>
-            <span><strong>{username}</strong><small>Profile &amp; settings</small></span>
+            <span className="avatar">{(state.profile?.displayName ?? "You").slice(0, 2).toUpperCase()}</span>
+            <span>
+              <strong>{state.profile?.displayName ?? "Your profile"}</strong>
+              <small>{state.profile?.niche ?? "Set up"}</small>
+            </span>
             <Settings2 size={16} />
           </NavLink>
-          <button className="sidebar__logout" onClick={onLogout} aria-label="Log out"><LogOutIcon size={16} /></button>
         </div>
       </aside>
+
       <div className="app-main">
         <header className="mobile-header">
           <div className="brand__mark"><Sparkles size={18} /></div>
           <strong>Creator Compass</strong>
-          <button className="avatar" aria-label="Log out" onClick={onLogout}>{username.slice(0, 2).toUpperCase()}</button>
+          <span className="mobile-streak"><Flame size={14} /> {view.streak}</span>
         </header>
+
         {/* Keyed on the top-level path so the enter animation replays per tab,
-            but not when a planner sub-surface such as a task drawer opens. */}
-        <main className="content"><div key={pathname.split("/")[1]} className="page-enter"><Outlet /></div></main>
+            but not when a sub-surface such as a drawer opens. */}
+        <main className="content">
+          <div key={pathname.split("/")[1]} className="page-enter"><Outlet /></div>
+        </main>
+
         <nav className="mobile-nav">
-          {nav.map(([path, label, Icon]) => (
+          {NAV.map(([path, label, Icon]) => (
             <NavLink key={path} to={path} className={linkClass}>
-              <Icon size={19} /><span>{label}</span>
+              <Icon size={18} /><span>{label}</span>
             </NavLink>
           ))}
         </nav>

@@ -1,174 +1,298 @@
+import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  ArrowRight, CheckCircle2, ImagePlus, Lightbulb, Plus, RotateCcw,
-  Sparkles, TrendingUp, X,
+  ArrowRight, CheckCircle2, Clock3, ImagePlus, Lightbulb, Plus, RefreshCw,
+  RotateCcw, Sparkles, TrendingUp, X,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { useIdeaVault } from "../hooks/useIdeaVault";
-import { Button, Card, ErrorBanner, PageHeader } from "../components/ui";
-import type {
-  CreatorState, Direction, IdeaRecord, MutationEnvelope, PlatformPulse, PulseSignal,
-} from "../types";
+import { Button, Card, EmptyState, PageHeader, SectionTitle, Toast } from "../components/ui";
+import { SUBSTANCE_FLOOR, substanceHint, substanceOf } from "../data/analyse";
+import { capturePrompt, PULSE_DISCLAIMER, pulseSignals } from "../data/pulse";
+import { useCompass } from "../store/store";
+import { snapshot } from "../store/selectors";
+import { paths } from "../routes";
+import type { Idea } from "../types";
 
-interface IdeasProps {
-  data: CreatorState;
-  merge: (patch: Partial<CreatorState>) => void;
-  applyMutation: (envelope: MutationEnvelope) => void;
-  onPlan: (direction: Direction, sourceIdeaId: string | null) => Promise<void>;
-}
+/**
+ * The Idea Vault: capture, develop, and see what became of everything.
+ *
+ * The Vault's old failure was that it was write-only — ideas went in and
+ * nothing came back, so an idea already published looked identical to one
+ * nobody had opened. Three sections fix that, and each one answers a different
+ * question: what can I use, what am I making, and what did I already make.
+ *
+ * Choosing an angle here is the moment an idea becomes a piece in the plan.
+ * That single action is the join between this tab and the rest of the app.
+ */
+export function Ideas() {
+  const navigate = useNavigate();
+  const { state, dispatch } = useCompass();
+  const view = useMemo(() => snapshot(state), [state]);
 
-export function Ideas({ data, merge, applyMutation, onPlan }: IdeasProps) {
   const [text, setText] = useState("");
   const [image, setImage] = useState<string | null>(null);
+  const [promptSeed, setPromptSeed] = useState(0);
+  const [pulseSeed, setPulseSeed] = useState(0);
+  const [showPulse, setShowPulse] = useState(false);
+  const [openIdea, setOpenIdea] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const vault = useIdeaVault(data, merge, applyMutation, onPlan);
 
-  async function addIdea() {
-    if (await vault.addIdea(text, image)) {
-      setText("");
-      setImage(null);
-    }
+  const substance = substanceOf(text, Boolean(image));
+  const canSave = substance >= SUBSTANCE_FLOOR;
+  const prompt = useMemo(() => capturePrompt(state, promptSeed), [state, promptSeed]);
+  const signals = useMemo(() => (showPulse ? pulseSignals(state, pulseSeed) : []), [state, showPulse, pulseSeed]);
+
+  const waiting = state.ideas.filter((idea) => idea.status === "captured");
+  const making = state.ideas.filter((idea) => idea.status === "in-production");
+  const made = state.ideas.filter((idea) => idea.status === "published");
+  const parked = state.ideas.filter((idea) => idea.status === "parked");
+
+  function flash(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2600);
+  }
+
+  function capture() {
+    if (!canSave) return;
+    dispatch({ type: "captureIdea", text: text.trim(), image });
+    setText("");
+    setImage(null);
+    flash("Saved to your Vault");
   }
 
   function readImage(file: File | undefined) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setImage(reader.result);
-    };
+    reader.onload = () => { if (typeof reader.result === "string") setImage(reader.result); };
     reader.readAsDataURL(file);
   }
 
+  function chooseAngle(idea: Idea, index: number) {
+    dispatch({ type: "chooseAngle", ideaId: idea.id, angleIndex: index });
+    setOpenIdea(null);
+    navigate(paths.studio);
+  }
+
   return <>
+    {toast && <Toast message={toast} />}
+
     <PageHeader
-      eyebrow="Idea system"
+      eyebrow="Idea Vault"
       title="Ideas that still sound like you."
-      description="Capture something real, then connect your Vault with useful platform opportunities."
+      description="Capture the thing you already said out loud once. The Vault keeps it until you are ready to make it."
+      action={
+        <Button variant="ghost" onClick={() => { setShowPulse(!showPulse); setPulseSeed(pulseSeed + 1); }}>
+          <TrendingUp size={16} /> {showPulse ? "Hide" : "Show"} opportunities
+        </Button>
+      }
     />
-    <ErrorBanner message={vault.error} />
+
     <div className="ideas-layout">
-      <div>
+      <div className="ideas-main">
         <Card className="capture-card">
           <div className="capture-card__title">
             <span><Plus size={18} /></span>
-            <div><strong>Capture a thought</strong><small>Write it, or add the visual that sparked it.</small></div>
+            <div>
+              <strong>Capture a thought</strong>
+              <small>Write it, or add the visual that sparked it.</small>
+            </div>
           </div>
+
+          <button className="capture-prompt" onClick={() => setPromptSeed(promptSeed + 1)}>
+            <Sparkles size={14} /> {prompt}
+            <em><RefreshCw size={12} /> another</em>
+          </button>
+
           <div className="capture-composer">
-            <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="A question, observation, story, or something you noticed…" />
-            <button className={`visual-drop ${image ? "has-image" : ""}`} onClick={() => fileRef.current?.click()} type="button">
-              {image ? <><img src={image} alt="Selected visual" /><span onClick={(event) => { event.stopPropagation(); setImage(null); }}><X size={14} /></span></> : <><ImagePlus size={21} /><strong>Add visual</strong><small>Photo or screenshot</small></>}
+            <textarea
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="A question, observation, story, or something you noticed…"
+            />
+            <button
+              type="button"
+              className={`visual-drop ${image ? "has-image" : ""}`}
+              onClick={() => fileRef.current?.click()}
+            >
+              {image
+                ? <>
+                    <img src={image} alt="Selected visual" />
+                    <span onClick={(event) => { event.stopPropagation(); setImage(null); }}><X size={14} /></span>
+                  </>
+                : <><ImagePlus size={21} /><strong>Add visual</strong><small>Photo or screenshot</small></>}
             </button>
           </div>
           <input ref={fileRef} hidden type="file" accept="image/*" onChange={(event) => readImage(event.target.files?.[0])} />
-          {/* Disabled until there is something to analyse: clicking with an
-              empty composer used to fire a request that came back 400. */}
+
+          {/* A substance floor, not a word count. "a" used to satisfy the
+              roadmap's "capture a real observation" milestone, which made that
+              promise false at the very first step. */}
           <div className="capture-footer">
-            <span>{image ? "Visual ready for analysis" : "Text or visual—either works"}</span>
-            <Button loading={vault.saving} disabled={!text.trim() && !image} onClick={addIdea}>Analyze &amp; save</Button>
+            <div className="substance">
+              <div className="substance__track"><i style={{ width: `${substance}%` }} className={canSave ? "ok" : ""} /></div>
+              <small>{substanceHint(substance)}</small>
+            </div>
+            <Button disabled={!canSave} onClick={capture}>Save to Vault</Button>
           </div>
         </Card>
 
-        <div className="section-title"><div><h2>Your Idea Vault</h2>
-          <p>{vault.activeIdeas.length} waiting · {vault.inProduction.length} in production · {vault.coveredCount} made</p>
-        </div></div>
-        <div className="idea-list">
-          {vault.activeIdeas.map((idea) => <IdeaCard key={idea.id} idea={idea} vault={vault} />)}
-          {vault.activeIdeas.length === 0 && <p className="idea-empty">
-            Nothing waiting. Everything you have captured is already in production or made.
-          </p>}
-        </div>
+        <SectionTitle
+          title="Ready to make"
+          sub={`${waiting.length} waiting · ${making.length} in production · ${made.length} published`}
+        />
+        {waiting.length === 0 ? (
+          <EmptyState
+            icon={<Lightbulb size={22} />}
+            title="Nothing waiting"
+            body={made.length || making.length
+              ? "Everything you have captured is being made or is already out. Capture another when one turns up."
+              : "Capture the first thing someone asked you about. Two sentences is enough."}
+          />
+        ) : (
+          <div className="idea-grid">
+            {waiting.map((idea) => (
+              <IdeaCard
+                key={idea.id} idea={idea}
+                open={openIdea === idea.id}
+                onToggle={() => setOpenIdea(openIdea === idea.id ? null : idea.id)}
+                onChoose={(index) => chooseAngle(idea, index)}
+                onPark={() => { dispatch({ type: "parkIdea", ideaId: idea.id }); flash("Parked — it stays in your Vault"); }}
+              />
+            ))}
+          </div>
+        )}
 
-        {/* An idea that has become something must stop looking like one nobody
-            touched. Two sections rather than one, because "being made" and
-            "already published" are different answers to "can I use this?". */}
-        {vault.inProduction.length > 0 && <>
-          <div className="section-title"><div><h2>In production</h2>
-            <p>Being made right now in the Planner.</p>
-          </div></div>
-          <div className="idea-list">
-            {vault.inProduction.map((idea) => <IdeaCard key={idea.id} idea={idea} vault={vault} />)}
+        {making.length > 0 && <>
+          <SectionTitle title="In production" sub="Being made right now in the Studio." />
+          <div className="idea-grid">
+            {making.map((idea) => (
+              <IdeaCard key={idea.id} idea={idea} open={false} onToggle={() => navigate(paths.studio)}
+                onChoose={() => navigate(paths.studio)} onPark={() => undefined} />
+            ))}
           </div>
         </>}
 
-        {vault.realisedIdeas.length > 0 && <>
-          <div className="section-title"><div><h2>Made</h2>
-            <p>These became something you published. Kept so you can build on them, not repeat them.</p>
-          </div></div>
-          <div className="idea-list">
-            {vault.realisedIdeas.map((idea) => <IdeaCard key={idea.id} idea={idea} vault={vault} />)}
+        {made.length > 0 && <>
+          <SectionTitle title="Made" sub="Kept so you can build on them, not repeat them." />
+          <div className="idea-grid">
+            {made.map((idea) => (
+              <IdeaCard key={idea.id} idea={idea} open={false} onToggle={() => undefined}
+                onChoose={() => undefined} onPark={() => undefined} />
+            ))}
+          </div>
+        </>}
+
+        {parked.length > 0 && <>
+          <SectionTitle title="Parked" sub="Not now — but not deleted either." />
+          <div className="idea-grid">
+            {parked.map((idea) => (
+              <Card key={idea.id} className="idea-card idea-card--parked">
+                <h3>{idea.title}</h3>
+                <Button variant="ghost" onClick={() => dispatch({ type: "reopenIdea", ideaId: idea.id })}>
+                  <RotateCcw size={14} /> Bring it back
+                </Button>
+              </Card>
+            ))}
           </div>
         </>}
       </div>
 
-      <aside>
+      <aside className="ideas-aside">
         <Card className="pulse-card">
-          <TrendingUp size={22} /><span className="card-kicker">Platform Pulse</span>
-          <h3>Opportunities built around your Vault</h3>
-          <p>Creator Compass considers active ideas and topics you already covered to suggest relevant follow-ups without simple repetition.</p>
-          <Button variant="dark" loading={vault.loadingPulse} onClick={vault.generatePulse}>{vault.pulse ? "Refresh opportunities" : "Generate opportunities"}</Button>
-          {vault.pulse?.signals.map((signal) => <article className="signal" key={signal.title}>
-            <span>{signal.fit}% fit</span><strong>{signal.title}</strong><small>{signal.why}</small><p>{signal.recommendation}</p>
-            <div className="signal-actions">
-              <button disabled={vault.savedSignals.has(signal.title) || vault.savingOpportunity} onClick={() => vault.saveSignal(signal)}>{vault.savedSignals.has(signal.title) ? <><CheckCircle2 size={14} /> Saved</> : <><Lightbulb size={14} /> Save to Vault</>}</button>
-              <button disabled={vault.generating} onClick={() => vault.saveSignal(signal, true)}>Build direction <ArrowRight size={14} /></button>
-            </div>
-          </article>)}
-          {vault.pulse?.disclaimer && <small className="pulse-disclaimer">{vault.pulse.disclaimer}</small>}
+          <TrendingUp size={20} />
+          <span className="card-kicker">Platform Pulse</span>
+          <h3>Built from your own Vault</h3>
+          <p className="pulse-note">{PULSE_DISCLAIMER}</p>
+          {!showPulse && (
+            <Button variant="dark" onClick={() => setShowPulse(true)}>Show opportunities</Button>
+          )}
+          {showPulse && signals.map((signal) => (
+            <article className="signal" key={signal.id}>
+              <div className="signal__head">
+                <span className="signal__fit">{signal.fit}% fit</span>
+                <em>{signal.kind}</em>
+              </div>
+              <strong>{signal.title}</strong>
+              <small>{signal.why}</small>
+              <p>{signal.suggestion}</p>
+              <div className="signal__foot">
+                <span><Clock3 size={12} /> ~{signal.effortMinutes} min</span>
+                <button onClick={() => { dispatch({ type: "saveSignal", signal }); flash("Added to your Vault"); }}>
+                  <Lightbulb size={13} /> Save to Vault
+                </button>
+              </div>
+            </article>
+          ))}
+          {showPulse && signals.length === 0 && (
+            <p className="pulse-empty">Nothing new right now. Capture an idea and fresh angles appear here.</p>
+          )}
+          {showPulse && (
+            <button className="pulse-refresh" onClick={() => setPulseSeed(pulseSeed + 1)}>
+              <RefreshCw size={13} /> Suggest different ones
+            </button>
+          )}
         </Card>
+
+        {view.next?.milestone.type === "capture" && (
+          <Card className="aside-nudge">
+            <span className="card-kicker">This week</span>
+            <p>{view.next.milestone.title} — {view.next.milestone.detail}</p>
+          </Card>
+        )}
       </aside>
     </div>
-
-    {vault.directions && <section className="direction-panel">
-      <div className="section-title">
-        <div><h2>Choose a direction</h2><p>Generated from “{vault.directionSource}” and your Vault context</p></div>
-        <button className="panel-dismiss" aria-label="Dismiss directions" onClick={vault.dismissDirections}><X size={16} /></button>
-      </div>
-      <div className="direction-grid">{vault.directions.map((direction) => <Card key={direction.title} className="direction">
-        <span>{direction.format}</span><h3>{direction.title}</h3><p>{direction.rationale}</p>
-        <small className="direction-audience">For {direction.audience}</small>
-        <blockquote>“{direction.hook}”</blockquote>
-        {/* Wrapped in a mutation so the backend's "up to three active projects"
-            409 becomes a visible message instead of a button that does nothing. */}
-        <Button loading={vault.planning} onClick={() => vault.createPlan(direction)}>
-          Create project <ArrowRight size={15} />
-        </Button>
-      </Card>)}</div>
-    </section>}
   </>;
 }
 
-/**
- * One idea, and what became of it.
- *
- * The outcome chip is the whole point of the card: before it existed, an idea
- * already published looked identical to one nobody had opened, so the Vault
- * read as a pile rather than a pipeline.
- */
-function IdeaCard({ idea, vault }: { idea: IdeaRecord; vault: ReturnType<typeof useIdeaVault> }) {
-  const outcome = vault.outcomeOf(idea);
-  const made = outcome?.status === "published" || idea.status === "covered";
-  return <Card className={`idea-card ${made ? "idea-card--covered" : ""}`}>
-    {idea.image && <img src={idea.image} alt="" />}
-    <div className="idea-card__meta">
-      <span className="card-kicker">{idea.source === "platform_pulse" ? "Saved opportunity" : idea.analysis.type}</span>
-      {made && <span className="covered-label"><CheckCircle2 size={13} /> Made</span>}
-    </div>
-    <h3>{idea.analysis.title}</h3><p>{idea.analysis.summary}</p>
-    {/* Guarded: a record saved before the analysis shape settled, or one the
-        model returned thin, must not blank the whole page. */}
-    <div className="tag-row">{(idea.analysis.themes ?? []).map((theme) => <span key={theme}>{theme}</span>)}</div>
+function IdeaCard({ idea, open, onToggle, onChoose, onPark }: {
+  idea: Idea; open: boolean; onToggle: () => void;
+  onChoose: (index: number) => void; onPark: () => void;
+}) {
+  const made = idea.status === "published";
+  const making = idea.status === "in-production";
 
-    {outcome && <div className="idea-outcome">
-      <i style={{ background: outcome.color }} />
-      <span>{made ? "Published as" : "Being made as"} <strong>{outcome.projectTitle}</strong></span>
-    </div>}
+  return (
+    <Card className={`idea-card ${made ? "idea-card--made" : ""} ${making ? "idea-card--making" : ""}`}>
+      {idea.image && <img className="idea-card__image" src={idea.image} alt="" />}
+      <div className="idea-card__meta">
+        <span className="card-kicker">{idea.source === "pulse" ? "From Pulse" : idea.kind}</span>
+        {made && <span className="idea-card__flag"><CheckCircle2 size={13} /> Published</span>}
+        {making && <span className="idea-card__flag idea-card__flag--making">In the Studio</span>}
+      </div>
 
-    <div className="idea-actions">
-      <Button variant="secondary" loading={vault.generating} onClick={() => vault.getDirections(idea)}>
-        <Sparkles size={16} /> {made ? "Build a follow-up" : "Build directions"}
-      </Button>
-      <Button variant="ghost" loading={vault.updatingIdea} onClick={() => vault.toggleCovered(idea)}>
-        {idea.status === "covered" ? <><RotateCcw size={15} /> Reopen</> : <><CheckCircle2 size={15} /> Mark made</>}
-      </Button>
-    </div>
-  </Card>;
+      <h3>{idea.title}</h3>
+      <p>{idea.summary}</p>
+      <div className="tag-row">{(idea.themes ?? []).map((theme) => <span key={theme}>{theme}</span>)}</div>
+
+      {!made && !making && <>
+        <div className="idea-card__actions">
+          <Button variant="secondary" onClick={onToggle}>
+            <Sparkles size={15} /> {open ? "Hide angles" : "Show 3 angles"}
+          </Button>
+          <button className="idea-card__park" onClick={onPark}>Not now</button>
+        </div>
+
+        {open && (
+          <div className="angle-list">
+            {idea.angles.map((angle, index) => (
+              <button key={angle.title} className="angle" onClick={() => onChoose(index)}>
+                <div className="angle__head">
+                  <span>{angle.format}</span>
+                  <em><Clock3 size={11} /> ~{angle.effortMinutes} min</em>
+                </div>
+                <strong>{angle.title}</strong>
+                <blockquote>“{angle.hook}”</blockquote>
+                <small>{angle.why}</small>
+                <span className="angle__cta">Make this one <ArrowRight size={13} /></span>
+              </button>
+            ))}
+          </div>
+        )}
+      </>}
+
+      {making && (
+        <Button variant="ghost" onClick={onToggle}>Open in the Studio <ArrowRight size={14} /></Button>
+      )}
+    </Card>
+  );
 }

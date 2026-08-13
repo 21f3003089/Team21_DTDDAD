@@ -1,10 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+/** Frontend only — there is no API to proxy to any more. */
 export default defineConfig({
   plugins: [react()],
-  server: {
-    port: 5173,
-    proxy: { "/api": process.env.VITE_API_PROXY_TARGET || "http://127.0.0.1:4173" },
-  },
+  server: { port: 5173, host: true },
+  build: { outDir: "dist" },
 });

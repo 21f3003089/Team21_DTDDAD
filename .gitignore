@@ -7,3 +7,9 @@ backend/data/db.json
 gha-creds-*.json
 frontend/node_modules/
 frontend/dist/
+
+# Build and dependency output (frontend-only prototype)
+node_modules/
+dist/
+test-results/
+*.tmp.mjs

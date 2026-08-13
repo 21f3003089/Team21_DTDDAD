@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     auth_password: str = "creator-compass"
     session_secret: str = "change-this-demo-session-secret"
     log_level: str = "INFO"
+    # A cycle is the product's unit of commitment. Direction is freely editable
+    # for a short grace window — long enough to fix a mistake — and then settled
+    # until the cycle ends, which also stops the most expensive AI call in the
+    # app being triggered on a whim.
+    direction_grace_hours: int = 48
+    cycle_days: int = 28
+    # Returns instant canned content instead of calling a model. Off by default;
+    # /api/health reports liveAI:false when on, so it is never silent.
+    ai_demo_mode: bool = False
     # Test-only. Exposes POST /api/dev/seed so end-to-end runs can create
     # deterministic state without spending real AI calls. Never enable in production.
     enable_dev_seed: bool = False

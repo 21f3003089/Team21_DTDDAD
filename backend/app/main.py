@@ -13,11 +13,14 @@ from .ai.base import AIOutputError
 from .ai.security import PromptInjectionError, ensure_safe_user_text
 from .auth import COOKIE_NAME, SESSION_SECONDS, create_session, require_user
 from .config import get_settings
-from .events import COIN_RULES, next_badge, total_actions, weekly_activity
+from .events import COIN_RULES, COIN_VALUES, next_badge, refresh_derived, total_actions, weekly_activity
 from .projection import next_action, scheduled_items
+from .review import carried_forward
+from .themes import catalogue
 from .logging_config import configure_logging
 from .models import (
     ContentInput,
+    CycleStartInput,
     DevSeedInput,
     DraftInput,
     IdeaInput,
@@ -43,6 +46,7 @@ from .services import (
     CreatorService,
     NeedsCheckError,
     NotReadyError,
+    DirectionSettledError,
 )
 from .store import SEED, JsonStore
 
@@ -51,7 +55,14 @@ configure_logging(settings.log_level)
 logger = logging.getLogger("app.api")
 store = JsonStore(settings.data_file)
 ai = create_ai_provider(settings)
-service = CreatorService(store, ai)
+# No cooldown in demo mode: canned content costs nothing, so the limit would
+# only make the flow impossible to demonstrate.
+service = CreatorService(
+    store,
+    ai,
+    grace_hours=settings.direction_grace_hours,
+    cycle_days=settings.cycle_days,
+)
 app = FastAPI(title="Creator Compass API", version="1.0.0")
 logger.info(
     "AI provider ready | primary=%s fast=%s base=%s",
@@ -154,7 +165,9 @@ async def unhandled_error(request: Request, error: Exception):
 @app.get("/api/health")
 async def health():
     # Public endpoint: report readiness only. Model names stay in the startup log.
-    return {"ok": True, "liveAI": True}
+    # liveAI is false in demo mode so the interface can say the writing is canned
+    # rather than passing it off as model output.
+    return {"ok": True, "liveAI": not settings.ai_demo_mode}
 
 
 @app.post("/api/auth/login", response_model=AuthUser)
@@ -198,6 +211,15 @@ async def state(_: str = Depends(require_user)):
         "nextBadge": next_badge(current),
         "schedule": scheduled_items(current),
         "nextAction": next_action(current),
+        # Static catalogue, shipped with the state the client already fetches, so
+        # onboarding can offer goals instantly instead of waiting on a model.
+        "themes": catalogue(),
+        # Lets Settings say the direction is locked before the creator edits it.
+        "cycle": service.cycle_status(current),
+        # Null while the cycle is still running; the closing summary once it is
+        # over, so the end of four weeks is an event rather than a silence.
+        "cycleReview": service.review(current),
+        "carriedForward": carried_forward(current),
     }
 
 
@@ -239,6 +261,43 @@ async def schedule_roadmap_task(
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
+
+
+@app.post("/api/roadmap/rebuild")
+async def rebuild_roadmap(_: str = Depends(require_user)):
+    """Regenerate the roadmap for the current direction. Progress is untouched."""
+    try:
+        return await service.rebuild_roadmap()
+    except DirectionSettledError as error:
+        # 409, not 429: this is not rate limiting, it is a settled commitment —
+        # and the response names the way out rather than just refusing.
+        raise HTTPException(
+            409,
+            "Your direction is settled for this cycle. End the cycle and start a new one to change it.",
+        ) from error
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@app.post("/api/cycle/start")
+async def start_cycle(
+    payload: CycleStartInput | None = None, _: str = Depends(require_user)
+):
+    """Close the current four weeks and open a fresh set.
+
+    Takes an optional goal and working days so the cycle review can recalibrate
+    and start in one action, instead of saving a profile whose roadmap would be
+    discarded a moment later.
+    """
+    try:
+        return await service.start_new_cycle(
+            goal=payload.goal if payload else None,
+            days=payload.days if payload else None,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
 
 
 @app.patch("/api/profile")
@@ -392,6 +451,19 @@ async def dev_seed(payload: DevSeedInput, _: str = Depends(require_user)):
             state.clear()
             state.update(deepcopy(SEED))
         state.update(provided)
+        # Seeded events must obey the same invariants as recorded ones. Writing
+        # events straight into the store skips `record_event`, so rewards stayed
+        # at whatever they were: a seeded state could show three badges earned
+        # in a cycle and a badge count of zero on the same screen.
+        #
+        # Skipped when the caller seeds `rewards` explicitly — a test pinning
+        # exact rewards means to pin them, and recomputing would silently
+        # overwrite the thing it was asserting.
+        if "events" in provided and "rewards" not in provided:
+            state.setdefault("rewards", {})["coins"] = sum(
+                COIN_VALUES.get(event.get("type"), 0) for event in state.get("events", [])
+            )
+            refresh_derived(state)
         return state
 
     return await store.update(mutation)

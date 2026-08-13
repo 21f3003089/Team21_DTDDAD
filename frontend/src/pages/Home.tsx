@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, PartyPopper, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { addDays, formatLongDate, fromIsoDate, isoDate, projectColor, sameDay } from "../calendar";
 import { Button, Card, PageHeader } from "../components/ui";
@@ -47,7 +47,24 @@ export function Home({ data }: { data: CreatorState }) {
       action={<div className="reward-pill"><Flame size={17} /> {data.rewards.streak} day rhythm</div>}
     />
 
-    {overdue.length > 0 && <button className="recovery-banner" onClick={() => openPlanner()}>
+    {/* The end of four weeks outranks everything else on this screen, including
+        slipped blocks — there is no point nudging someone back into a cycle
+        that is already over. */}
+    {data.cycleReview && <button className="cycle-done-banner" onClick={() => navigate(paths.review)}>
+      <PartyPopper size={18} />
+      <span>
+        <strong>{data.cycleReview.reason === "finished"
+          ? `You finished all four weeks of cycle ${data.cycleReview.cycleNumber}`
+          : `Cycle ${data.cycleReview.cycleNumber} is over`}</strong>
+        <small>
+          {data.cycleReview.published} published · {data.cycleReview.milestones.done}/{data.cycleReview.milestones.total} milestones
+          · See how it went and set next month's goal.
+        </small>
+      </span>
+      <ArrowRight size={16} />
+    </button>}
+
+    {overdue.length > 0 && !data.cycleReview && <button className="recovery-banner" onClick={() => openPlanner()}>
       <LifeBuoy size={17} />
       <span>
         <strong>{overdue.length} block{overdue.length === 1 ? "" : "s"} slipped past</strong>
@@ -62,7 +79,7 @@ export function Home({ data }: { data: CreatorState }) {
         <h2>{nextAction?.title ?? "Start with something worth making."}</h2>
         <p>{nextAction ? `${nextAction.detail} · ${nextAction.reason}` : "Choose an idea and Creator Compass will turn it into a workable production plan."}</p>
         <Button variant="light" onClick={goToNextAction}>
-          {nextAction?.sourceType === "idea" ? "Capture an idea" : "Open next step"}<ArrowRight />
+          {nextAction?.actionLabel ?? "Open next step"}<ArrowRight />
         </Button>
       </div>
       <div className="studio-scene">
@@ -118,11 +135,17 @@ export function Home({ data }: { data: CreatorState }) {
               background: projectColor(nearestDeadline),
             }} />
           </div>
-        </> : <>
-          <div className="deadline-date clear"><Check /></div>
-          <h3>No deadline pressure</h3>
-          <p>Your active projects have room to move.</p>
-        </>}
+        </> : (
+          /* A date badge with no date is just a coloured square. An empty state
+             needs its own shape, not the filled state's shape emptied out. */
+          <div className="deadline-empty">
+            <Check size={18} />
+            <div>
+              <h3>No deadline pressure</h3>
+              <p>Your active projects have room to move.</p>
+            </div>
+          </div>
+        )}
       </Card>
 
       <Card className="focus-progress">

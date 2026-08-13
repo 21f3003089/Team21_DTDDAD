@@ -20,6 +20,7 @@ export const paths = {
   planner: "/planner",
   progress: "/progress",
   settings: "/settings",
+  review: "/review",
 } as const;
 
 /** Destinations that appear in the sidebar and mobile tab bar. */

@@ -148,13 +148,45 @@ class ProductEventTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RoadmapCheckboxTests(unittest.IsolatedAsyncioTestCase):
-    async def test_product_event_tasks_reject_manual_completion(self):
-        """The UI says these are verified automatically. Letting the checkbox
-        complete them anyway made that label a lie."""
+    async def test_product_event_tasks_accept_the_creator_s_word(self):
+        """Publishing straight to YouTube is still publishing.
+
+        Refusing the checkbox stranded anyone who did the work outside the app:
+        the milestone never completed, so the week never unlocked and the cycle
+        could never reach its review.
+        """
+        store = MemoryStore(state_with())
+        service = CreatorService(store, object())
+        result = await service.update_roadmap_task("roadmap_task_1", True)
+        task = result["roadmap"].weeks[0].tasks[0]
+        self.assertEqual(task.status, "completed")
+        self.assertEqual(task.completedVia, "self", "recorded as self-reported, not refused")
+
+    async def test_a_self_reported_milestone_unlocks_the_next_one(self):
+        store = MemoryStore(state_with())
+        service = CreatorService(store, object())
+        result = await service.update_roadmap_task("roadmap_task_1", True)
+        self.assertEqual(result["roadmap"].weeks[0].tasks[1].status, "available")
+
+    async def test_app_observed_completion_is_recorded_as_such(self):
+        state = state_with()
+        complete_product_events(state, "vault")
+        self.assertEqual(state["roadmap"]["weeks"][0]["tasks"][0]["completedVia"], "app")
+
+    async def test_reopening_clears_how_it_was_completed(self):
+        store = MemoryStore(state_with())
+        service = CreatorService(store, object())
+        await service.update_roadmap_task("roadmap_task_1", True)
+        result = await service.update_roadmap_task("roadmap_task_1", False)
+        self.assertIsNone(result["roadmap"].weeks[0].tasks[0].completedVia)
+
+    async def test_ticking_still_cannot_jump_the_queue(self):
+        """Trusting the creator about what they did is not the same as letting
+        them skip a milestone they have not reached."""
         store = MemoryStore(state_with())
         service = CreatorService(store, object())
         with self.assertRaises(ValueError):
-            await service.update_roadmap_task("roadmap_task_1", True)
+            await service.update_roadmap_task("roadmap_task_2", True)
 
     async def test_manual_tasks_still_complete_by_hand(self):
         state = state_with()

@@ -33,7 +33,9 @@ def goal_validation(profile: Profile) -> str:
         "normalizedGoal (string or null; use null when no correction is needed). Validate "
         "whether the niche and four-week goal meaningfully match. A valid goal contains a "
         "measurable creator-controlled output, fits the platform and available time, and "
-        "relates to the niche. Audience metrics are invalid. If invalid, explain one correction "
+        "relates to the niche. Audience metrics are invalid. A goal aimed beyond four weeks "
+        "is also invalid — plans here are built one four-week cycle at a time, so scale the "
+        "target down to what fits a single cycle in normalizedGoal. If invalid, explain one correction "
         "and optionally provide normalizedGoal. Keep reason under 240 characters and "
         "normalizedGoal under 180 characters. PROFILE:\n" + profile.model_dump_json()
     )

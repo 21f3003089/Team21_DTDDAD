@@ -36,6 +36,8 @@ class EventType:
     ROADMAP_TASK_COMPLETED = "roadmap_task_completed"
     ROADMAP_TASK_REOPENED = "roadmap_task_reopened"
     ROADMAP_WEEK_COMPLETED = "roadmap_week_completed"
+    ROADMAP_REBUILT = "roadmap_rebuilt"
+    CYCLE_STARTED = "cycle_started"
 
 
 # The single source of truth for "how to earn coins". The Progress screen renders

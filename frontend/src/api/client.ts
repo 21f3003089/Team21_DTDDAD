@@ -25,6 +25,8 @@ export const api = {
     request<AuthUser>("/auth/login", { method: "POST", body: { username, password } }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   state: () => request<CreatorState>("/state"),
+  /** Clears the store back to an empty account. Used by the demo bar. */
+  reset: () => request<void>("/reset", { method: "POST" }),
   health: () => request<Connection>("/health"),
 
   saveProfile: (profile: Profile) =>
@@ -36,6 +38,10 @@ export const api = {
     request<Envelope<{ profile: Profile }>>("/profile", { method: "PATCH", body: profile }),
   updateRoadmapTask: (taskId: string, completed: boolean) =>
     request<Envelope<{ roadmap: Roadmap }>>(`/roadmap/tasks/${taskId}`, { method: "PATCH", body: { completed } }),
+  /** `next` recalibrates in the same call, so only one roadmap is ever built. */
+  startNewCycle: (next?: { goal?: string; days?: string[] }) =>
+    request<Envelope<{ roadmap: Roadmap }>>("/cycle/start", { method: "POST", body: next ?? {} }),
+  rebuildRoadmap: () => request<Envelope<{ roadmap: Roadmap }>>("/roadmap/rebuild", { method: "POST" }),
   scheduleRoadmapTask: (taskId: string, scheduledFor: string | null, scheduledTime: string | null = null) =>
     request<Envelope<{ roadmap: Roadmap }>>(`/roadmap/tasks/${taskId}/schedule`, { method: "PATCH", body: { scheduledFor, scheduledTime } }),
 

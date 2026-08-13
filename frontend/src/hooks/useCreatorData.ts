@@ -17,6 +17,11 @@ const emptyState: CreatorState = {
   nextBadge: null,
   schedule: [],
   nextAction: null,
+  themes: [],
+  cycle: null,
+  pastCycles: [],
+  cycleReview: null,
+  carriedForward: { coins: 0, streak: 0, badges: 0, ideas: 0, published: 0 },
 };
 
 /** Don't refetch more than once every 30s when a tab is focused repeatedly. */
@@ -90,6 +95,13 @@ export function useCreatorData(enabled = true) {
           : [updated, ...current.projects];
       }
       if (envelope.focusProjectId !== undefined) next.focusProjectId = envelope.focusProjectId;
+      // Finishing the last milestone ends the cycle, so the review has to appear
+      // in the same beat as the tick that earned it — not on the next reload.
+      if (envelope.cycle !== undefined) next.cycle = envelope.cycle;
+      if (envelope.cycleReview !== undefined) next.cycleReview = envelope.cycleReview;
+      if (envelope.carriedForward) next.carriedForward = envelope.carriedForward;
+      if (envelope.pastCycles) next.pastCycles = envelope.pastCycles;
+      if (envelope.profile) next.profile = envelope.profile;
       return next;
     });
   }, []);

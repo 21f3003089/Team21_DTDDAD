@@ -1,6 +1,7 @@
-import { BarChart3, Compass, Home, Lightbulb, ListTodo, LogOut, Sparkles } from "lucide-react";
+import { BarChart3, Compass, Home, Lightbulb, ListTodo, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { LogOut as LogOutIcon, Settings2 } from "lucide-react";
 import { paths } from "../routes";
 
 const nav: Array<[string, string, LucideIcon]> = [
@@ -29,10 +30,16 @@ export function AppShell({ username, onLogout, pathname }: { username: string; o
             </NavLink>
           ))}
         </nav>
-        <button className="sidebar__logout" onClick={onLogout}>
-          <span className="avatar">{username.slice(0, 2).toUpperCase()}</span>
-          <span><strong>{username}</strong><small>Log out</small></span><LogOut size={17} />
-        </button>
+        {/* The avatar used to be a bare logout button: one stray click ended the
+            session, and nothing anywhere linked to Settings. */}
+        <div className="sidebar__account">
+          <NavLink to={paths.settings} className={linkClass}>
+            <span className="avatar">{username.slice(0, 2).toUpperCase()}</span>
+            <span><strong>{username}</strong><small>Profile &amp; settings</small></span>
+            <Settings2 size={16} />
+          </NavLink>
+          <button className="sidebar__logout" onClick={onLogout} aria-label="Log out"><LogOutIcon size={16} /></button>
+        </div>
       </aside>
       <div className="app-main">
         <header className="mobile-header">

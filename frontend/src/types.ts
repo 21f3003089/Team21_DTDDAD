@@ -1,7 +1,19 @@
 export type IdeaStatus = "active" | "covered" | "archived";
 export type ProjectStatus = "active" | "paused" | "archived" | "published";
 
+/** A creator theme from the server catalogue, with goals already rendered. */
+export interface Theme {
+  id: string;
+  label: string;
+  examples: string;
+  goals: Record<string, string[]>;
+}
 export interface Profile {
+  /** Durable category — what a pivot changes. */
+  theme?: string | null;
+  /** Optional free-text specificity, e.g. "first-time earners". */
+  nicheDetail?: string;
+  /** Human-readable combination of the two, used by prompts and the UI. */
   niche: string;
   level: string;
   platform: string;
@@ -17,6 +29,8 @@ export interface RoadmapTask {
   id: string; order: number; title: string; description: string; actionType: RoadmapActionType;
   completionMode: CompletionMode; estimatedMinutes: number; required: boolean;
   status: RoadmapTaskStatus; completedAt: string | null;
+  /** "app" observed it, "self" the creator said so, "manual" only they could confirm. */
+  completedVia?: "app" | "self" | "manual" | null;
   /** When the creator intends to do this milestone, so it can join the calendar. */
   scheduledFor?: string | null; scheduledTime?: string | null;
 }
@@ -84,6 +98,8 @@ export interface NextAction {
   detail: string;
   reason: string;
   route: string;
+  /** What the button carrying you there should say. */
+  actionLabel: string;
   scheduledDate: string | null;
   minutes: number;
 }
@@ -97,6 +113,65 @@ export interface CreatorState {
   /** Server-derived, so no screen can invent its own numbers. */
   coinRules: CoinRule[]; activity: ActivityDay[]; totalActions: number; nextBadge: NextBadge | null;
   schedule: ScheduledItem[]; nextAction: NextAction | null;
+  themes: Theme[];
+  cycle: CycleStatus | null;
+  pastCycles: PastCycle[];
+  /** Null until the four weeks are over. Non-null means there is an ending to show. */
+  cycleReview: CycleReview | null;
+  carriedForward: CarriedForward;
+}
+
+/** Where the creator is in their four-week cycle. */
+export interface CycleStatus {
+  startedAt: string; endsAt: string; graceUntil: string;
+  /** Direction is freely editable for a short window after it is set. */
+  inGrace: boolean;
+  /** Past the grace window and still mid-cycle: direction is fixed. */
+  directionSettled: boolean;
+  complete: boolean;
+  /** Every required milestone is done — which can happen before the calendar agrees. */
+  roadmapComplete: boolean;
+  /** Either ending has arrived: there is a review waiting. */
+  needsReview: boolean;
+  dayOfCycle: number; daysRemaining: number; cycleDays: number; cycleNumber: number;
+  /** Always true — a settled direction is a commitment, never a trap. */
+  canStartNew: boolean;
+}
+
+/**
+ * The closing summary of a four-week cycle.
+ *
+ * Every figure is something the creator controlled — days worked, milestones
+ * finished, drafts checked, pieces published. There is deliberately no reach
+ * or follower number here.
+ */
+export interface CycleReview {
+  cycleNumber: number;
+  /** "finished" — all four weeks done. "time-up" — the calendar ran out first. */
+  reason: "finished" | "time-up";
+  title: string; goal: string; niche: string; platform: string;
+  startedAt: string; endsAt: string; dayOfCycle: number;
+  milestones: { done: number; total: number };
+  weeks: { done: number; total: number };
+  published: number;
+  ideas: number;
+  practices: { count: number; bestScore: number | null };
+  checks: { count: number; bestScore: number | null };
+  days: { worked: number; planned: number };
+  coins: number;
+  badges: string[];
+  /** Scaled from what actually shipped, and editable. A starting point, not a verdict. */
+  suggestedGoal: string;
+}
+
+/** What survives into the next cycle, counted so the promise is checkable. */
+export interface CarriedForward {
+  coins: number; streak: number; badges: number; ideas: number; published: number;
+}
+export interface PastCycle {
+  id: string; title: string; niche: string; platform: string; goal: string;
+  startedAt: string; endedAt: string;
+  weeksCompleted: number; published: number; outcome: string;
 }
 
 /** Server-computed advice for moving one block. No AI, so it arrives instantly. */
@@ -151,6 +226,12 @@ export interface MutationEnvelope {
   /** The whole list, when one change touched several (accepting a recovery plan). */
   projects?: Project[];
   focusProjectId?: string | null;
+  /** Ticking the last milestone ends the cycle, so both travel with the mutation. */
+  cycle?: CycleStatus | null;
+  cycleReview?: CycleReview | null;
+  carriedForward?: CarriedForward;
+  pastCycles?: PastCycle[];
+  profile?: Profile | null;
 }
 export interface Connection { ok: boolean; liveAI: boolean }
 export interface PracticeFeedback { score: number; transcript: string; strengths: string[]; improvements: string[]; nextTakePrompt: string }

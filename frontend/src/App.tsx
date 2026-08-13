@@ -1,24 +1,26 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api/client";
 import { AppShell } from "./components/AppShell";
+import { DemoBar } from "./components/DemoBar";
 import { LoadingScreen } from "./components/ui";
 import { useCreatorData } from "./hooks/useCreatorData";
 import { useAuth } from "./hooks/useAuth";
-import { Home } from "./screens/Home";
-import { Ideas } from "./screens/Ideas";
-import { Onboarding } from "./screens/Onboarding";
-import { Planner } from "./screens/planner";
-import { Progress } from "./screens/Progress";
-import { Roadmap } from "./screens/Roadmap";
-import { Settings } from "./screens/Settings";
-import { Welcome } from "./screens/Welcome";
-import { Login } from "./screens/Login";
+import { CycleReview } from "./pages/CycleReview";
+import { Home } from "./pages/Home";
+import { Ideas } from "./pages/Ideas";
+import { Onboarding } from "./pages/Onboarding";
+import { Planner } from "./pages/planner";
+import { Progress } from "./pages/Progress";
+import { Roadmap } from "./pages/Roadmap";
+import { Settings } from "./pages/Settings";
+import { Welcome } from "./pages/Welcome";
+import { Login } from "./pages/Login";
 import { landingPath, paths, RequireAuth, RequireProfile } from "./routes";
 import type { Direction } from "./types";
 
 export default function App() {
   const auth = useAuth();
-  const { data, merge, applyMutation, refresh, loading } = useCreatorData(Boolean(auth.user));
+  const { data, merge, applyMutation, refresh, loading, connection } = useCreatorData(Boolean(auth.user));
   const navigate = useNavigate();
   const location = useLocation();
   const intendedPath = (location.state as { from?: string } | null)?.from;
@@ -37,7 +39,9 @@ export default function App() {
   }
 
   return (
-    <Routes>
+    <>
+      {connection && !connection.liveAI && <DemoBar />}
+      <Routes>
       <Route path="/" element={<Navigate to={landingPath(data)} replace />} />
       {/* Just signed in: return them to whatever they were trying to reach. */}
       <Route path={paths.login} element={<Navigate to={intendedPath ?? landingPath(data)} replace />} />
@@ -50,6 +54,7 @@ export default function App() {
           path={paths.onboarding}
           element={
             <Onboarding
+              themes={data.themes}
               onComplete={(result) => {
                 merge({ profile: result.profile, roadmap: result.roadmap });
                 applyMutation(result);
@@ -69,7 +74,7 @@ export default function App() {
             path={paths.settings}
             element={
               data.profile
-                ? <Settings profile={data.profile} applyMutation={applyMutation} onProfileChange={(profile) => merge({ profile })} />
+                ? <Settings profile={data.profile} themes={data.themes} projects={data.projects} cycle={data.cycle} applyMutation={applyMutation} onProfileChange={(profile) => merge({ profile })} />
                 : <Navigate to={paths.onboarding} replace />
             }
           />
@@ -99,10 +104,26 @@ export default function App() {
             }
           />
           <Route path={paths.progress} element={<Progress data={data} />} />
+          {/* Mid-cycle there is nothing to review, so the address stays real
+              but sends you back to the work rather than rendering an empty page. */}
+          <Route
+            path={paths.review}
+            element={
+              data.cycleReview
+                ? <CycleReview
+                    review={data.cycleReview}
+                    profile={data.profile}
+                    carriedForward={data.carriedForward}
+                    applyMutation={applyMutation}
+                  />
+                : <Navigate to={paths.roadmap} replace />
+            }
+          />
         </Route>
       </Route>
       {/* An unknown or stale path lands somewhere real instead of rendering nothing. */}
       <Route path="*" element={<Navigate to={landingPath(data)} replace />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }

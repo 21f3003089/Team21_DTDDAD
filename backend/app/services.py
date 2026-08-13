@@ -1,13 +1,15 @@
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 from .ai.base import AIProvider
 from .ai.gemini import parse_data_url
 from .ai.security import ensure_safe_user_text
+from .config import get_settings
 from .events import EventType, next_badge, record_event, total_actions, weekly_activity
 from .projection import next_action, scheduled_items
+from .review import carried_forward, cycle_review, roadmap_complete, week_is_complete
 from .scheduling import (
     build_recovery_plan,
     missed_blocks,
@@ -106,6 +108,15 @@ class NotReadyError(PublishError):
     """The check found problems. Recoverable: retry with override=True."""
 
 
+class DirectionSettledError(ValueError):
+    """The grace window has passed, so direction is fixed for this cycle.
+
+    Recoverable, and deliberately so: the creator can always end the cycle and
+    start a new one. A four-week plan you cannot escape would be the most
+    punitive mechanic in a product whose principles rule out punishment.
+    """
+
+
 class AlreadyAcceptedError(ValueError):
     """This recovery plan has already been taken; the +20 is not repeatable."""
 
@@ -133,14 +144,6 @@ def _mark_source_idea_covered(state: dict[str, Any], project: dict[str, Any]) ->
         if idea.get("analysis", {}).get("title") == title and idea.get("status") == "active":
             idea["status"] = "covered"
             return
-
-
-def week_is_complete(week: dict[str, Any]) -> bool:
-    return all(
-        task["status"] == RoadmapTaskStatus.COMPLETED
-        for task in week["tasks"]
-        if task.get("required", True)
-    )
 
 
 def complete_product_events(state: dict[str, Any], action_type: str) -> list[str]:
@@ -178,6 +181,7 @@ def complete_product_events(state: dict[str, Any], action_type: str) -> list[str
             was_complete = week_is_complete(week)
             task["status"] = RoadmapTaskStatus.COMPLETED
             task["completedAt"] = datetime.now(UTC).isoformat()
+            task["completedVia"] = "app"
             completed.append(task["id"])
             apply_unlock_rules(roadmap)
             record_event(
@@ -217,15 +221,148 @@ def derived_state(state: dict[str, Any]) -> dict[str, Any]:
         "activity": weekly_activity(state),
         "totalActions": total_actions(state),
         "nextBadge": next_badge(state),
+        # Ticking the last milestone ends the cycle. If the cycle did not travel
+        # with the mutation, the creator would finish their four weeks and the
+        # review would stay invisible until they happened to reload.
+        "cycle": cycle_status(state),
+        "cycleReview": cycle_review(state, cycle_status(state)),
+        "carriedForward": carried_forward(state),
     }
 
 
+def cycle_status(
+    state: dict[str, Any], grace_hours: int | None = None, cycle_days: int | None = None
+) -> dict[str, Any] | None:
+    """Where the creator is in their four-week cycle.
+
+    Direction is freely editable during a short grace window, then settled for
+    the rest of the cycle. Settled is never a trap — `canStartNew` is always
+    true, because ending a cycle deliberately is a legitimate act and the only
+    honest alternative to letting someone quietly churn.
+
+    Module level rather than a method so `derived_state` can call it; the
+    service passes its own configured windows, everyone else gets the settings.
+    """
+    settings = get_settings()
+    grace_hours = settings.direction_grace_hours if grace_hours is None else grace_hours
+    cycle_days = settings.cycle_days if cycle_days is None else cycle_days
+
+    roadmap = state.get("roadmap")
+    if not roadmap or not roadmap.get("createdAt"):
+        return None
+    started = datetime.fromisoformat(str(roadmap["createdAt"]))
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=UTC)
+    now = datetime.now(UTC)
+    grace_until = started + timedelta(hours=grace_hours)
+    ends_at = started + timedelta(days=cycle_days)
+    elapsed = (now - started).days
+    # Finishing the roadmap ends the cycle just as surely as the calendar does —
+    # earlier, if the creator was quick — so both open the review.
+    finished = roadmap_complete(roadmap)
+    return {
+        "startedAt": started.isoformat(),
+        "endsAt": ends_at.isoformat(),
+        "graceUntil": grace_until.isoformat(),
+        "inGrace": now < grace_until,
+        # A finished roadmap reopens the direction: the commitment was to the
+        # work, and the work is done.
+        "directionSettled": now >= grace_until and now < ends_at and not finished,
+        "complete": now >= ends_at,
+        "roadmapComplete": finished,
+        "needsReview": finished or now >= ends_at,
+        "dayOfCycle": max(1, min(cycle_days, elapsed + 1)),
+        "daysRemaining": max(0, (ends_at - now).days),
+        "cycleDays": cycle_days,
+        "cycleNumber": len(state.get("pastCycles", [])) + 1,
+        "canStartNew": True,
+    }
+
+
+def _archive_cycle(state: dict[str, Any], roadmap: dict[str, Any], status: dict[str, Any] | None) -> dict[str, Any]:
+    """A finished cycle, summarised from what actually happened in it."""
+    started = str(roadmap.get("createdAt", ""))
+    published = sum(
+        1
+        for event in state.get("events", [])
+        if event.get("type") == EventType.PROJECT_PUBLISHED and event.get("at", "") >= started
+    )
+    weeks_done = sum(1 for week in roadmap.get("weeks", []) if week_is_complete(week))
+    profile = state.get("profile") or {}
+    return {
+        "id": roadmap.get("id"),
+        "title": roadmap.get("title"),
+        "niche": profile.get("niche", ""),
+        "platform": profile.get("platform", ""),
+        "goal": profile.get("goal", ""),
+        "startedAt": started,
+        "endedAt": datetime.now(UTC).isoformat(),
+        "weeksCompleted": weeks_done,
+        "published": published,
+        # Three distinct endings, and they are not interchangeable. Finishing
+        # the roadmap early used to be filed as "ended early" — the same label
+        # as walking away — because the only thing checked was the calendar.
+        "outcome": _cycle_outcome(roadmap, status),
+    }
+
+
+def _cycle_outcome(roadmap: dict[str, Any], status: dict[str, Any] | None) -> str:
+    if roadmap_complete(roadmap):
+        return "completed"
+    if (status or {}).get("complete"):
+        return "time ran out"
+    return "ended early"
+
+
+def _build_roadmap(draft) -> Roadmap:
+    """Turn a validated AI draft into a stored roadmap.
+
+    The application owns ids, ordering, status and unlock state — the model only
+    supplies content — so this is the single place those are assigned.
+    """
+    now = datetime.now(UTC)
+    return Roadmap.model_validate(
+        {
+            "id": new_id("roadmap"),
+            "title": draft.title,
+            "summary": draft.summary,
+            "createdAt": now,
+            "weeks": [
+                {
+                    "id": new_id("week"),
+                    "week": week.week,
+                    "title": week.title,
+                    "outcome": week.outcome,
+                    "unlocked": week_index == 0,
+                    "tasks": [
+                        {
+                            **task.model_dump(),
+                            "id": new_id("roadmap_task"),
+                            "order": task_index + 1,
+                            "status": (
+                                RoadmapTaskStatus.AVAILABLE
+                                if week_index == 0 and task_index == 0
+                                else RoadmapTaskStatus.LOCKED
+                            ),
+                            "completedAt": None,
+                        }
+                        for task_index, task in enumerate(week.tasks)
+                    ],
+                }
+                for week_index, week in enumerate(draft.weeks)
+            ],
+        }
+    )
+
+
 class CreatorService:
-    def __init__(self, store: JsonStore, ai: AIProvider):
+    def __init__(self, store: JsonStore, ai: AIProvider, grace_hours: int = 48, cycle_days: int = 28):
         # Recovery copy keyed by plan id. The plan id is deterministic for a
         # given situation, so merely looking at Recovery Mode twice costs one
         # model call rather than one per glance.
         self._recovery_copy_cache: dict[str, dict[str, Any]] = {}
+        self.grace_hours = grace_hours
+        self.cycle_days = cycle_days
         self.store = store
         self.ai = ai
 
@@ -246,39 +383,8 @@ class CreatorService:
             )
             raise ValueError(validation.reason + suggestion)
         draft = await self.ai.generate_roadmap(profile)
-        now = datetime.now(UTC)
-        roadmap = Roadmap.model_validate(
-            {
-                "id": new_id("roadmap"),
-                "title": draft.title,
-                "summary": draft.summary,
-                "createdAt": now,
-                "weeks": [
-                    {
-                        "id": new_id("week"),
-                        "week": week.week,
-                        "title": week.title,
-                        "outcome": week.outcome,
-                        "unlocked": week_index == 0,
-                        "tasks": [
-                            {
-                                **task.model_dump(),
-                                "id": new_id("roadmap_task"),
-                                "order": task_index + 1,
-                                "status": (
-                                    RoadmapTaskStatus.AVAILABLE
-                                    if week_index == 0 and task_index == 0
-                                    else RoadmapTaskStatus.LOCKED
-                                ),
-                                "completedAt": None,
-                            }
-                            for task_index, task in enumerate(week.tasks)
-                        ],
-                    }
-                    for week_index, week in enumerate(draft.weeks)
-                ],
-            }
-        )
+        roadmap = _build_roadmap(draft)
+
         def mutation(state):
             # mode="json" turns createdAt/completedAt into ISO strings, matching
             # how every other record in the store is persisted.
@@ -318,30 +424,37 @@ class CreatorService:
                 raise LookupError("Roadmap task not found")
             week_index, task_index, task = position
             week = roadmap["weeks"][week_index]
-            if task.get("completionMode") == "product_event":
-                # The UI promises these are verified from app activity. Letting
-                # the checkbox override that would make the promise a lie in the
-                # other direction.
-                raise ValueError(
-                    "This action completes on its own once you do the work in the app."
-                )
+            # A `product_event` milestone used to refuse the checkbox outright,
+            # on the reasoning that the app verifies these for itself. That was
+            # only half true: it verifies work done *in the app*. Someone who
+            # published straight to YouTube had done the thing and could not say
+            # so, which stranded the roadmap — the milestone never completed,
+            # the week never unlocked, and the cycle could never reach its
+            # review. Trusting the tick costs a self-reported milestone; not
+            # trusting it costs the creator their whole four weeks.
+            self_reported = task.get("completionMode") == "product_event"
             was_complete = week_is_complete(week)
             if completed:
                 if task["status"] != RoadmapTaskStatus.AVAILABLE:
                     raise ValueError("Complete the previous action first")
                 task["status"] = RoadmapTaskStatus.COMPLETED
                 task["completedAt"] = datetime.now(UTC).isoformat()
+                # Kept so the record says how the app came to believe this, not
+                # to treat the creator's word as a lesser kind of done.
+                task["completedVia"] = "self" if self_reported else "manual"
             else:
                 if task["status"] != RoadmapTaskStatus.COMPLETED:
                     raise ValueError("Only completed actions can be reopened")
                 task["status"] = RoadmapTaskStatus.AVAILABLE
                 task["completedAt"] = None
+                task["completedVia"] = None
             apply_unlock_rules(roadmap)
             record_event(
                 state,
                 EventType.ROADMAP_TASK_COMPLETED if completed else EventType.ROADMAP_TASK_REOPENED,
                 taskId=task_id,
                 label=task["title"],
+                selfReported=self_reported,
             )
             if completed and not was_complete and week_is_complete(week):
                 record_event(
@@ -386,6 +499,116 @@ class CreatorService:
             return {"roadmap": Roadmap.model_validate(roadmap), **derived_state(state)}
 
         return await self.store.update(mutation)
+
+    def cycle_status(self, state: dict[str, Any]) -> dict[str, Any] | None:
+        """This service's view of the cycle, using its configured windows."""
+        return cycle_status(state, self.grace_hours, self.cycle_days)
+
+    def review(self, state: dict[str, Any]) -> dict[str, Any] | None:
+        """The closing summary, or None while the cycle is still running."""
+        return cycle_review(state, self.cycle_status(state))
+
+    async def start_new_cycle(
+        self,
+        profile: Profile | None = None,
+        goal: str | None = None,
+        days: list[str] | None = None,
+    ):
+        """Close the current four weeks and open a fresh set.
+
+        This is both the end-of-cycle path and the escape hatch from a settled
+        direction — the same act either way, so it is one mechanism rather than
+        two. Nothing is deleted: the finished cycle is archived, and coins,
+        streak, badges, published work and the Vault are untouched.
+
+        `goal` and `days` let the cycle review recalibrate in the same action.
+        Doing it here rather than as a separate profile save matters: saving
+        through PUT would build a roadmap that this method immediately throws
+        away, and the roadmap call is the slowest and most expensive in the app.
+        """
+        state = await self.store.read()
+        current = profile or (Profile.model_validate(state["profile"]) if state.get("profile") else None)
+        if not current:
+            raise LookupError("No profile to build a cycle from")
+
+        recalibrated = goal is not None or days is not None
+        if recalibrated:
+            current = current.model_copy(update={
+                key: value for key, value in (("goal", goal), ("days", days)) if value is not None
+            })
+            ensure_safe_user_text(current.goal, *current.days)
+            # The next month's goal is held to exactly the same standard as the
+            # first one. An end-of-cycle target is not a lesser promise.
+            validation = await self.ai.validate_goal(current)
+            if not validation.valid:
+                suggestion = f" Try: {validation.normalizedGoal}" if validation.normalizedGoal else ""
+                raise ValueError(validation.reason + suggestion)
+
+        draft = await self.ai.generate_roadmap(current)
+        roadmap = _build_roadmap(draft)
+
+        def mutation(inner):
+            previous = inner.get("roadmap")
+            status = self.cycle_status(inner)
+            if previous:
+                inner.setdefault("pastCycles", []).append(_archive_cycle(inner, previous, status))
+            inner["roadmap"] = roadmap.model_dump(mode="json")
+            if recalibrated:
+                inner["profile"] = current.model_dump()
+            record_event(
+                inner,
+                EventType.CYCLE_STARTED,
+                cycle=len(inner.get("pastCycles", [])) + 1,
+                niche=current.niche,
+                platform=current.platform,
+                label=f"Started a new four-week cycle: {current.niche}",
+            )
+            return {
+                "roadmap": inner["roadmap"],
+                "pastCycles": inner["pastCycles"],
+                "profile": inner.get("profile"),
+                **derived_state(inner),
+            }
+
+        result = await self.store.update(mutation)
+        return {**result, "roadmap": Roadmap.model_validate(result["roadmap"])}
+
+    async def rebuild_roadmap(self, profile: Profile | None = None):
+        """Generate a fresh roadmap for the current direction.
+
+        Used when the creator changes what they create about, or which platform
+        they publish on — after either, the existing roadmap describes work that
+        no longer matches them.
+
+        Nothing else is touched. Coins, streak, badges, published projects and
+        the whole Vault survive, and the event log keeps the record of every
+        milestone already completed, so a rebuild loses history in the roadmap
+        object only, never in the account.
+        """
+        state = await self.store.read()
+        current = profile or (Profile.model_validate(state["profile"]) if state.get("profile") else None)
+        if not current:
+            raise LookupError("No profile to rebuild a roadmap from")
+        status = self.cycle_status(state)
+        if status and status["directionSettled"]:
+            raise DirectionSettledError(status["endsAt"])
+
+        draft = await self.ai.generate_roadmap(current)
+        roadmap = _build_roadmap(draft)
+
+        def mutation(inner):
+            inner["roadmap"] = roadmap.model_dump(mode="json")
+            record_event(
+                inner,
+                EventType.ROADMAP_REBUILT,
+                niche=current.niche,
+                platform=current.platform,
+                label="Rebuilt the roadmap for a new direction",
+            )
+            return {"roadmap": inner["roadmap"], **derived_state(inner)}
+
+        result = await self.store.update(mutation)
+        return {**result, "roadmap": Roadmap.model_validate(result["roadmap"])}
 
     async def update_profile(self, profile: Profile):
         """Change the creator's setup without regenerating their roadmap.

@@ -24,6 +24,8 @@ SEED = {
     "practices": [],
     "actions": [],
     "events": [],
+    # Finished or abandoned four-week cycles, kept as history.
+    "pastCycles": [],
     "focusProjectId": None,
     "rewards": {
         "coins": 0,
@@ -53,6 +55,7 @@ def normalize_state(state: dict[str, Any], today: date | None = None) -> bool:
     changed = normalize_project_schedule(state, today)
     if state.setdefault("events", []) is None:
         state["events"] = []
+    state.setdefault("pastCycles", [])
     rewards = state.setdefault("rewards", {})
     for key, empty in (("badges", []), ("coinHistory", []), ("excusedDays", [])):
         if key not in rewards:

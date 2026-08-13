@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarPlus, Check, ChevronDown, Clock3, LockKeyhole, Settings2 } from "lucide-react";
+import { ArrowRight, CalendarPlus, Check, ChevronDown, Clock3, LockKeyhole, PartyPopper, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatTime, fromIsoDate, isoDate } from "../calendar";
@@ -14,7 +14,7 @@ function scheduledLabel(day: string, time?: string | null) {
 
 export function Roadmap({ data, applyMutation }: { data: CreatorState; applyMutation: (envelope: MutationEnvelope) => void }) {
   const navigate = useNavigate();
-  const { roadmap, profile, nextAction } = data;
+  const { roadmap, profile, nextAction, cycleReview: review } = data;
   const weeks = roadmap?.weeks || [];
   const currentWeek = weeks.find((week) => week.unlocked && week.tasks.some((task) => task.status !== "completed")) || weeks[0];
   const [openWeek, setOpenWeek] = useState(currentWeek?.week ?? 1);
@@ -38,9 +38,25 @@ export function Roadmap({ data, applyMutation }: { data: CreatorState; applyMuta
     {profile?.goal && <p className="roadmap-goal"><Clock3 size={14} /> Working towards: <strong>{profile.goal}</strong></p>}
     <ErrorBanner message={actions.error} onClose={actions.clearError} />
 
+    {/* Ticking the last box happens on this page, so this is where the ending
+        has to be announced. Without it the week cards simply all turned green
+        and the roadmap sat there looking finished but saying nothing. */}
+    {review && <Card className="roadmap-complete">
+      <span className="card-kicker">Cycle {review.cycleNumber} · complete</span>
+      <h2>{review.reason === "finished" ? "That's all four weeks." : "Your four weeks are up."}</h2>
+      <p>
+        {review.milestones.done} of {review.milestones.total} milestones finished
+        and {review.published} {review.published === 1 ? "piece" : "pieces"} published.
+        Take a look at how it went, then set next month's goal.
+      </p>
+      <Button variant="light" onClick={() => navigate(paths.review)}>
+        <PartyPopper size={16} /> See how it went
+      </Button>
+    </Card>}
+
     {/* The roadmap used to be the screen you were dropped on after onboarding
         with no outbound navigation of its own. */}
-    {currentWeek && nextAction && <Card className="roadmap-focus">
+    {!review && currentWeek && nextAction && <Card className="roadmap-focus">
       <span className="card-kicker">This week · {currentWeek.title}</span>
       <h2>{currentWeek.outcome}</h2>
       <div className="roadmap-focus__progress">
@@ -48,7 +64,7 @@ export function Roadmap({ data, applyMutation }: { data: CreatorState; applyMuta
         <i><b style={{ width: `${totalCount ? (doneCount / totalCount) * 100 : 0}%` }} /></i>
       </div>
       <p className="roadmap-focus__next"><strong>Next:</strong> {nextAction.title} — {nextAction.reason}</p>
-      <Button variant="light" onClick={() => navigate(nextAction.route)}>See today's action <ArrowRight size={16} /></Button>
+      <Button variant="light" onClick={() => navigate(nextAction.route)}>{nextAction.actionLabel} <ArrowRight size={16} /></Button>
     </Card>}
 
     <div className="roadmap-list">{weeks.map((week) => {
@@ -66,16 +82,24 @@ export function Roadmap({ data, applyMutation }: { data: CreatorState; applyMuta
         </button>
         {expanded && <div className="week-actions">{week.tasks.map((task) => {
           const checked = task.status === "completed";
-          // A task the app verifies for itself must not also be hand-tickable,
-          // or the "verified from app activity" label is untrue.
+          // These tick themselves when the app sees the work. They stay
+          // hand-tickable too: publishing straight to YouTube is still
+          // publishing, and refusing the checkbox left those creators unable to
+          // finish a week the app simply hadn't witnessed.
           const automatic = task.completionMode === "product_event";
           return <div key={task.id} className={`roadmap-task-row ${task.status}`}>
             <label className={`roadmap-task ${task.status} ${automatic ? "roadmap-task--auto" : ""}`}>
-              <input type="checkbox" checked={checked} disabled={automatic || task.status === "locked" || actions.completing} onChange={() => actions.toggleTask(task.id, !checked)} />
+              <input type="checkbox" checked={checked} disabled={task.status === "locked" || actions.completing} onChange={() => actions.toggleTask(task.id, !checked)} />
               <span className="roadmap-check">{checked && <Check size={14} />}</span>
               <span>
                 <strong>{task.title}</strong><small>{task.description}</small>
-                <em>{task.estimatedMinutes} min · {automatic ? "Completes automatically when you do this in the app" : "Mark when done"}</em>
+                <em>
+                  {task.estimatedMinutes} min · {automatic
+                    ? (checked && task.completedVia === "self"
+                        ? "You marked this done"
+                        : "Ticks itself when you do this here — or tick it yourself")
+                    : "Mark when done"}
+                </em>
               </span>
             </label>
             {task.status !== "locked" && !checked && <div className="roadmap-task-schedule">

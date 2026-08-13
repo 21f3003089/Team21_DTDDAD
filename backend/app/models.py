@@ -5,6 +5,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Profile(BaseModel):
+    # `theme` is the durable category a pivot changes; `niche` stays the
+    # human-readable string (theme plus optional detail) that prompts and the UI
+    # already consume. Optional so profiles saved before the catalogue existed
+    # still validate.
+    theme: str | None = Field(default=None, max_length=40)
+    nicheDetail: str = Field(default="", max_length=60)
     niche: str = Field(min_length=2, max_length=120)
     level: str = Field(min_length=2, max_length=60)
     platform: str = Field(min_length=2, max_length=40)
@@ -99,6 +105,11 @@ class RoadmapTask(RoadmapTaskDraft):
     order: int = Field(ge=1)
     status: RoadmapTaskStatus
     completedAt: datetime | None = None
+    # How the app came to believe this was done: "app" when it observed the
+    # work, "self" when the creator said so about something it could have
+    # observed, "manual" for a milestone only they could ever confirm. A record,
+    # not a ranking — a self-reported publish counts exactly the same.
+    completedVia: str | None = None
     # When the creator intends to do this milestone, so it can appear on the
     # calendar alongside production blocks. The roadmap still owns what and why.
     scheduledFor: date | None = None
@@ -312,6 +323,18 @@ class RoadmapTaskSchedule(BaseModel):
 
     scheduledFor: date | None = None
     scheduledTime: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+
+
+class CycleStartInput(BaseModel):
+    """Optional recalibration carried into the next four weeks.
+
+    Both fields are optional because the same endpoint serves two callers: the
+    cycle review, which sets a fresh goal, and Settings' escape hatch, which
+    just wants out of a settled direction.
+    """
+
+    goal: str | None = Field(default=None, max_length=180)
+    days: list[str] | None = None
 
 
 class ProjectUpdate(BaseModel):

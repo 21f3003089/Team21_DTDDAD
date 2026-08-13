@@ -1,11 +1,16 @@
 from app.config import Settings
 
 from .base import AIProvider
+from .demo import DemoProvider
 from .gemini import GeminiProvider
 from .groq import GroqProvider
 
 
 def create_ai_provider(settings: Settings) -> AIProvider:
+    # Checked first, and deliberately explicit: demo content is only ever served
+    # when someone has asked for it, and the app says so via /api/health.
+    if settings.ai_demo_mode:
+        return DemoProvider()
     if settings.ai_provider == "gemini":
         return GeminiProvider(
             api_key=settings.gemini_api_key,

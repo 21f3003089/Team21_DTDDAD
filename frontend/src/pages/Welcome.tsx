@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowRight, CalendarRange, Check, Compass, Lightbulb, LifeBuoy,
-  Mic, Quote, Search, ShieldCheck, Timer, UserX,
+  ArrowRight, Award, CalendarRange, Check, Coins, Compass, Flame, Lightbulb,
+  LifeBuoy, Mic, Quote, Search, ShieldCheck, Timer, UserX,
 } from "lucide-react";
 import { paths } from "../routes";
 
@@ -105,11 +105,11 @@ function useReveal<T extends HTMLElement>() {
 }
 
 const HERO_MILESTONES = [
-  { title: "Capture a real observation", evidence: "idea saved to your Vault" },
-  { title: "Turn it into a plan", evidence: "4 tasks scheduled on your days" },
-  { title: "Rehearse it privately", evidence: "take 3 scored 72" },
-  { title: "Check it before it goes out", evidence: "hook + clarity scored 84" },
-  { title: "Publish it", evidence: "published · 1 of 3 this cycle" },
+  { title: "Save the thing your friend asked you about", evidence: "“Why I stopped chasing meta builds” · in your Vault" },
+  { title: "Pick an angle: the mistake, in 3 steps", evidence: "5-slide breakdown · ~35 min to make" },
+  { title: "Draft it Tuesday, 20 minutes", evidence: "142 words · scheduled Tue 7:00pm" },
+  { title: "Say the opening out loud, once", evidence: "take 3 · 72/100 · pace +9 on last week" },
+  { title: "Check the hook, then post it", evidence: "84/100 · published Saturday · +40 coins" },
 ];
 
 const WEEKS = [2, 3, 4];
@@ -151,6 +151,10 @@ const LOOP = [
   { icon: <LifeBuoy size={18} />, name: "Recover", job: "Restart gently after a missed post. No guilt." },
 ];
 
+/** Ring geometry, shared by the SVG and the node placement. */
+const RING_R = 150;
+const RING_C = 2 * Math.PI * RING_R;
+
 /** Slide 7 — what the loop adds up to. */
 const OUTCOMES = [
   { label: "Clear", body: "You always know the next best action, and why it is that one." },
@@ -181,9 +185,13 @@ export function Welcome() {
     Math.floor(Math.max(0, (progress - 0.06) / 0.8) * (HERO_MILESTONES.length + 0.4)),
   );
   const lit = Math.round(loopProgress * LOOP.length);
+  const [hovered, setHovered] = useState<number | null>(null);
+  // Hover wins over scroll, so the ring is explorable once you have reached it.
+  const active = hovered ?? Math.max(0, Math.min(LOOP.length - 1, lit - 1));
 
   const problemRef = useReveal<HTMLElement>();
   const peopleRef = useReveal<HTMLElement>();
+  const rhythmRef = useReveal<HTMLElement>();
   const outcomeRef = useReveal<HTMLElement>();
   const ctaRef = useReveal<HTMLElement>();
 
@@ -236,18 +244,21 @@ export function Welcome() {
                     <span className="deck__kicker">Week 1 · Break the seal</span>
                     <h2>Publish one thing</h2>
                   </div>
-                  <span className="deck__count">{completed}/{HERO_MILESTONES.length}</span>
+                  <span className="deck__live">
+                    <i /> watching
+                  </span>
                 </header>
 
                 <ul className="deck__list">
                   {HERO_MILESTONES.map((item, index) => (
+                    /* A checkbox invites a click, and these are never clicked —
+                       people read an unticked box as something they forgot to do.
+                       A status dot that fills reads as the app noticing instead. */
                     <li key={item.title} className={index < completed ? "done" : ""}>
-                      <span className="deck__tick">
-                        {index < completed ? <Check size={13} strokeWidth={3} /> : null}
-                      </span>
+                      <span className="deck__dot">{index < completed ? <Check size={11} strokeWidth={3.5} /> : null}</span>
                       <span className="deck__body">
                         <span className="deck__title">{item.title}</span>
-                        {/* Mono: this is a fact the app verified, not a claim it made. */}
+                        {/* Mono: a fact the app observed, not a claim it made. */}
                         <span className="deck__evidence">{item.evidence}</span>
                       </span>
                     </li>
@@ -256,7 +267,11 @@ export function Welcome() {
 
                 <footer className="deck__foot">
                   <div className="deck__bar"><i style={{ width: `${(completed / HERO_MILESTONES.length) * 100}%` }} /></div>
-                  <span>{completed === HERO_MILESTONES.length ? "Week 1 done — week 2 opens" : "No checkboxes. It reads your work."}</span>
+                  <span>
+                    {completed === HERO_MILESTONES.length
+                      ? "Week 1 done — week 2 opens"
+                      : `${completed} of ${HERO_MILESTONES.length} picked up automatically`}
+                  </span>
                 </footer>
               </article>
             </div>
@@ -305,8 +320,11 @@ export function Welcome() {
       <section className="band band--people" ref={peopleRef}>
         <header className="band__head">
           <span className="band__eyebrow">Who we built it for</span>
-          <h2>Three creators, three stages, one shared job.</h2>
-          <p>Different contexts. The same need for a clear, low-pressure next step.</p>
+          <h2>We interviewed a dozen creators. The same three stories kept coming back.</h2>
+          <p>
+            Different stages, different subjects — and underneath all of them, the same need for a
+            clear, low-pressure next step.
+          </p>
         </header>
 
         <div className="people">
@@ -330,24 +348,124 @@ export function Welcome() {
 
       {/* ------------------------------------------------------------ loop -- */}
       <section className="band band--loop" ref={loopRef}>
-          <header className="band__head">
-            <span className="band__eyebrow">The support loop</span>
-            <h2>Six parts. One piece of content moving forward.</h2>
-            <p>Each has a job, and each hands off to the next. The last one is the reason the loop keeps going.</p>
-          </header>
+        <header className="band__head">
+          <span className="band__eyebrow">The support loop</span>
+          <h2>Six parts. One piece of content moving forward.</h2>
+          <p>
+            It is drawn as a ring because it is one. The sixth part hands back to the first, which
+            is the only reason a missed week does not end the whole thing.
+          </p>
+        </header>
 
-          {/* The rail fills as you scroll, so the loop draws itself. */}
-          <div className="loop" style={{ "--lit": lit, "--fill": `${(lit / LOOP.length) * 100}%` } as React.CSSProperties}>
-            <div className="loop__rail" aria-hidden="true"><i /></div>
-            {LOOP.map((step, index) => (
-              <article className={`loop__step ${index < lit ? "is-lit" : ""}`} key={step.name}>
-                <span className="loop__node">{step.icon}</span>
-                <span className="loop__index">{index + 1}</span>
-                <strong>{step.name}</strong>
-                <p>{step.job}</p>
-              </article>
-            ))}
+        <div className="ring">
+          {/* The ring draws itself with scroll, and the centre reads out whichever
+              part you have reached — so the shape carries the meaning rather than
+              decorating six cards. */}
+          <div className="ring__stage">
+            <svg viewBox="0 0 400 400" className="ring__svg" aria-hidden="true">
+              <circle className="ring__track" cx="200" cy="200" r={RING_R} />
+              <circle
+                className="ring__path" cx="200" cy="200" r={RING_R}
+                strokeDasharray={RING_C}
+                strokeDashoffset={RING_C * (1 - Math.min(1, loopProgress * 1.05))}
+              />
+            </svg>
+
+            {LOOP.map((step, index) => {
+              const angle = (-90 + index * 60) * (Math.PI / 180);
+              const isLit = index < lit;
+              return (
+                <button
+                  key={step.name}
+                  type="button"
+                  className={`ring__node ${isLit ? "is-lit" : ""} ${index === active ? "is-active" : ""}`}
+                  // The label is pushed along the radius so it clears the ring
+                  // stroke; sitting directly under the icon, it crossed the line.
+                  style={{
+                    left: `${50 + (RING_R / 4) * Math.cos(angle)}%`,
+                    top: `${50 + (RING_R / 4) * Math.sin(angle)}%`,
+                    "--ox": Math.cos(angle).toFixed(3),
+                    "--oy": Math.sin(angle).toFixed(3),
+                  } as React.CSSProperties}
+                  onMouseEnter={() => setHovered(index)}
+                  onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(index)}
+                  onBlur={() => setHovered(null)}
+                >
+                  <span className="ring__icon">{step.icon}</span>
+                  <span className="ring__name">{step.name}</span>
+                </button>
+              );
+            })}
+
+            <div className="ring__centre">
+              <span className="ring__step">Step {active + 1} of 6</span>
+              <strong>{LOOP[active].name}</strong>
+              <p>{LOOP[active].job}</p>
+            </div>
           </div>
+
+          <ol className="ring__legend">
+            {LOOP.map((step, index) => (
+              <li
+                key={step.name}
+                className={`${index < lit ? "is-lit" : ""} ${index === active ? "is-active" : ""}`}
+                onMouseEnter={() => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <span className="ring__legendNo">{index + 1}</span>
+                <div>
+                  <strong>{step.name}</strong>
+                  <p>{step.job}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------- rhythm -- */}
+      <section className="band band--rhythm" ref={rhythmRef}>
+        <div className="rhythm">
+          <div className="rhythm__copy">
+            <span className="band__eyebrow">Habit tracker</span>
+            <h2>A streak you can miss a day of.</h2>
+            <p>
+              Every action you control earns coins and keeps the rhythm: capturing, drafting,
+              rehearsing, checking, publishing. Miss a day and Recovery Mode forgives it, so one
+              bad week costs you a day — not the whole run.
+            </p>
+            <ul className="rhythm__points">
+              <li><Flame size={16} /> Streak counts days you did something real</li>
+              <li><Coins size={16} /> Coins for the work, never for the views</li>
+              <li><Award size={16} /> Badges for finishing, not for going viral</li>
+            </ul>
+          </div>
+
+          <div className="rhythm__card">
+            <div className="rhythm__head">
+              <span><Flame size={17} /> <strong>11</strong> day rhythm</span>
+              <em>this month</em>
+            </div>
+            <div className="rhythm__days">
+              {[1, 1, 1, 2, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1].map((state, index) => (
+                <i key={index} className={state === 2 ? "forgiven" : state ? "on" : "off"}>
+                  {state === 1 ? <Check size={11} strokeWidth={3.5} /> : null}
+                </i>
+              ))}
+            </div>
+            <p className="rhythm__legend">
+              <span className="is-on" /> worked
+              <span className="is-forgiven" /> forgiven by Recovery Mode
+              <span className="is-off" /> rest day
+            </p>
+            <div className="rhythm__stats">
+              <div><strong>340</strong><small>coins</small></div>
+              <div><strong>4</strong><small>badges</small></div>
+              <div><strong>3</strong><small>published</small></div>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* --------------------------------------------------------- outcome -- */}
@@ -368,8 +486,10 @@ export function Welcome() {
           </div>
 
           <p className="principle">
-            <span>Our design principle</span>
-            Progress is measured through actions you control — not views, likes or followers.
+            <span>What you will never see here</span>
+            No follower count, no view count, no chart of who ignored you. You get the days you
+            showed up, the drafts you finished, and the work that went out — the parts that were
+            actually yours to control.
           </p>
         </div>
       </section>

@@ -1,32 +1,38 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Check, Lightbulb, Mic, Rocket, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  ArrowRight, CalendarRange, Check, Compass, Lightbulb, LifeBuoy,
+  Mic, Quote, Search, ShieldCheck, Timer, UserX,
+} from "lucide-react";
 import { paths } from "../routes";
 
 /**
  * The landing page.
  *
- * The hero is the product, not a picture of it. Creator Compass's one real
- * idea — that milestones complete themselves when the work exists — is
- * invisible in a screenshot, so the page performs it: scroll, and the week card
- * ticks its own milestones as their evidence arrives.
+ * Content is the team's own research, not invented marketing: the four
+ * frictions and root cause from the problem slide, the three creators we
+ * actually interviewed with their real quotes, the six-step support loop, and
+ * the clear/safe/repeatable outcome. An earlier draft invented a five-step loop
+ * and dropped Recovery, which is one of the six things the deck promises.
+ *
+ * The hero performs the product rather than describing it — Creator Compass's
+ * one real idea, that milestones complete themselves when the work exists, is
+ * invisible in a still image.
  *
  * Depth comes from elevation on the warm paper palette rather than a dark neon
- * hero. That is a deliberate call: a glowing black landing page reads as
- * hustle-grindset, which is the opposite of what this product argues for.
- *
- * All motion is scroll- or cursor-driven and every effect is disabled under
- * `prefers-reduced-motion`, where the page renders in its finished state.
+ * hero: a glowing black landing page reads as hustle-grindset, which is the
+ * opposite of what this product argues for. Every effect is scroll- or
+ * cursor-driven and disabled under `prefers-reduced-motion`.
  */
 
-/** Scroll progress through an element, 0 → 1, on rAF. */
-function useScrollProgress(ref: React.RefObject<HTMLElement | null>) {
+const reduced = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Progress through a pinned section, 0 → 1. */
+function usePinProgress(ref: React.RefObject<HTMLElement | null>) {
   const [progress, setProgress] = useState(0);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setProgress(1);
-      return;
-    }
+    if (reduced()) { setProgress(1); return; }
     let frame = 0;
     const measure = () => {
       frame = 0;
@@ -49,21 +55,47 @@ function useScrollProgress(ref: React.RefObject<HTMLElement | null>) {
   return progress;
 }
 
-/** Adds `is-in` once an element has been seen, so reveals never replay. */
+/** How far a normal section has travelled up the viewport, 0 → 1. */
+function useSectionProgress(ref: React.RefObject<HTMLElement | null>) {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (reduced()) { setProgress(1); return; }
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const node = ref.current;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      // 0 when the top edge reaches the lower third, 1 once it clears the middle.
+      const start = window.innerHeight * 0.82;
+      const end = window.innerHeight * 0.22;
+      setProgress(Math.min(1, Math.max(0, (start - rect.top) / (start - end))));
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [ref]);
+  return progress;
+}
+
+/** Adds `is-in` once seen, so reveals never replay. */
 function useReveal<T extends HTMLElement>() {
   const ref = useRef<T | null>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      node.classList.add("is-in");
-      return;
-    }
+    if (reduced()) { node.classList.add("is-in"); return; }
     const observer = new IntersectionObserver(
       ([entry]) => { if (entry.isIntersecting) { node.classList.add("is-in"); observer.disconnect(); } },
-      // threshold:0 with a bottom margin, not a percentage of the element: a
-      // band taller than the viewport can never show 25% of itself at once,
-      // so on a phone the loop and vanity sections stayed invisible.
+      // threshold:0 with a bottom margin: a band taller than the viewport can
+      // never show a fixed percentage of itself, so on a phone those sections
+      // stayed invisible.
       { threshold: 0, rootMargin: "0px 0px -12% 0px" },
     );
     observer.observe(node);
@@ -72,90 +104,118 @@ function useReveal<T extends HTMLElement>() {
   return ref;
 }
 
-/** The milestones the hero card ticks, in the order the cycle actually runs. */
 const HERO_MILESTONES = [
   { title: "Capture a real observation", evidence: "idea saved to your Vault" },
-  { title: "Choose the angle to make", evidence: "angle chosen · 5-slide breakdown" },
-  { title: "Draft it badly on purpose", evidence: "142 words written" },
-  { title: "Run the pre-publish check", evidence: "scored 84/100" },
+  { title: "Turn it into a plan", evidence: "4 tasks scheduled on your days" },
+  { title: "Rehearse it privately", evidence: "take 3 scored 72" },
+  { title: "Check it before it goes out", evidence: "hook + clarity scored 84" },
   { title: "Publish it", evidence: "published · 1 of 3 this cycle" },
 ];
 
-const WEEKS = [
-  { n: 1, title: "Break the seal", focus: "Shipping" },
-  { n: 2, title: "Work on the craft", focus: "Practice" },
-  { n: 3, title: "Find the rhythm", focus: "Repeatability" },
-  { n: 4, title: "Close the loop", focus: "Consistency" },
+const WEEKS = [2, 3, 4];
+
+/** Slide 3 — the four frictions, and the root cause underneath them. */
+const FRICTIONS = [
+  { icon: <UserX size={19} />, name: "Confidence", body: "Fear of judgment, camera anxiety, perfectionism." },
+  { icon: <Lightbulb size={19} />, name: "Ideas", body: "Fresh ideas run out, and generic filler feels inauthentic." },
+  { icon: <Timer size={19} />, name: "Consistency", body: "A busy week and one missed post break the whole routine." },
+  { icon: <Search size={19} />, name: "Discovery", body: "Trends, formats and algorithm advice are fragmented." },
+];
+
+/** Slide 2 — the three creators the research was built on. */
+const PEOPLE = [
+  {
+    name: "Koustav", role: "Aspiring creator",
+    quote: "I've planned everything for months, but I still haven't uploaded my first video.",
+    needs: "A simple starting point",
+  },
+  {
+    name: "Riddhi", role: "Student · social media manager",
+    quote: "I love creating for brands — I need the confidence to create for myself.",
+    needs: "Safe practice before publishing",
+  },
+  {
+    name: "Gaurav", role: "Finance professional",
+    quote: "I have the knowledge; the hard part is making it entertaining and finding what's trending.",
+    needs: "Relevant formats and discovery",
+  },
+];
+
+/** Slide 4 — the six-step support loop, each with the job it does. */
+const LOOP = [
+  { icon: <Compass size={18} />, name: "Roadmap", job: "Choose a clear direction for the month." },
+  { icon: <Lightbulb size={18} />, name: "Idea Vault", job: "Turn what you noticed into ideas worth making." },
+  { icon: <CalendarRange size={18} />, name: "Planner", job: "Break one idea into tasks that fit your week." },
+  { icon: <Mic size={18} />, name: "Practice", job: "Rehearse privately, scored on six dimensions." },
+  { icon: <ShieldCheck size={18} />, name: "Check", job: "Improve the hook, clarity and fit before posting." },
+  { icon: <LifeBuoy size={18} />, name: "Recover", job: "Restart gently after a missed post. No guilt." },
+];
+
+/** Slide 7 — what the loop adds up to. */
+const OUTCOMES = [
+  { label: "Clear", body: "You always know the next best action, and why it is that one." },
+  { label: "Safe", body: "You practise and improve before anybody sees the work." },
+  { label: "Repeatable", body: "A gap is something you recover from, not something you restart after." },
 ];
 
 export function Welcome() {
   const navigate = useNavigate();
   const stageRef = useRef<HTMLElement | null>(null);
-  const progress = useScrollProgress(stageRef);
+  const loopRef = useRef<HTMLElement | null>(null);
+  const progress = usePinProgress(stageRef);
+  const loopProgress = useSectionProgress(loopRef);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
 
-  // Cursor parallax, clamped hard. Enough to feel like a solid object in space,
-  // not enough to become a toy that distracts from the copy.
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const onMove = (event: MouseEvent) => {
-      setTilt({
-        x: ((event.clientY / window.innerHeight) - 0.5) * -7,
-        y: ((event.clientX / window.innerWidth) - 0.5) * 9,
-      });
-    };
+    if (reduced()) return;
+    const onMove = (event: MouseEvent) => setTilt({
+      x: ((event.clientY / window.innerHeight) - 0.5) * -6,
+      y: ((event.clientX / window.innerWidth) - 0.5) * 8,
+    });
     window.addEventListener("mousemove", onMove, { passive: true });
     return () => window.removeEventListener("mousemove", onMove);
   }, []);
 
-  // Milestones complete one at a time across the pinned hero.
-  // Spread the ticking across most of the pin, so the card is not finished
-  // with a third of the scroll still to go.
   const completed = Math.min(
     HERO_MILESTONES.length,
-    Math.floor(Math.max(0, (progress - 0.08) / 0.78) * (HERO_MILESTONES.length + 0.35)),
+    Math.floor(Math.max(0, (progress - 0.06) / 0.8) * (HERO_MILESTONES.length + 0.4)),
   );
+  const lit = Math.round(loopProgress * LOOP.length);
 
-  const howRef = useReveal<HTMLElement>();
-  const vanityRef = useReveal<HTMLElement>();
-  const practiceRef = useReveal<HTMLElement>();
+  const problemRef = useReveal<HTMLElement>();
+  const peopleRef = useReveal<HTMLElement>();
+  const outcomeRef = useReveal<HTMLElement>();
   const ctaRef = useReveal<HTMLElement>();
 
   return (
     <div className="landing">
-      {/* ---------------------------------------------------------- hero --- */}
+      {/* ------------------------------------------------------------ hero -- */}
       <section className="stage" ref={stageRef}>
         <div className="stage__pin">
           <div className="hero">
             <div className="hero__copy">
               <span className="hero__eyebrow">Creator Compass</span>
-              {/* No hard break: the line count changes with viewport, and a
-                  forced one orphaned "ticks" on its own line. text-wrap:balance
-                  does the job at every width. */}
-              <h1>Your plan ticks <em>itself</em> off.</h1>
+              <h1>From “I want to create” to “<em>I published.</em>”</h1>
               <p className="hero__lede">
-                Four weeks. Three pieces published. Nothing to check off by hand — do the work
-                and the plan already knows.
+                A four-week path that turns a vague intention into one scheduled, doable task —
+                then the next one. Nothing to tick off by hand: do the work and the plan already knows.
               </p>
               <div className="hero__actions">
                 <button className="cta" onClick={() => navigate(paths.onboarding)}>
                   Build my four weeks <ArrowRight size={18} />
                 </button>
-                <span className="hero__note">No account. No server. Everything stays on this device.</span>
+                <span className="hero__note">Four questions. No account, no server, nothing leaves this device.</span>
               </div>
             </div>
 
-            {/* The signature: a real week card, completing itself as you scroll. */}
             <div
               className="deck"
-              style={{ "--tilt-x": `${tilt.x}deg`, "--tilt-y": `${tilt.y}deg`, "--p": progress } as React.CSSProperties}
+              style={{ "--tilt-y": `${tilt.y}deg`, "--p": progress } as React.CSSProperties}
             >
               <div className="deck__stack" aria-hidden="true">
-                {WEEKS.slice(1).reverse().map((week, index) => (
-                  <div className="deck__ghost" key={week.n} style={{ "--i": WEEKS.length - 1 - index } as React.CSSProperties}>
-                    <span className="deck__ghostLabel">Week {week.n}</span>
-                    <strong>{week.title}</strong>
-                    <em>{week.focus}</em>
+                {[...WEEKS].reverse().map((week, index) => (
+                  <div className="deck__ghost" key={week} style={{ "--i": WEEKS.length - index } as React.CSSProperties}>
+                    <span className="deck__ghostLabel">Week {week}</span>
                   </div>
                 ))}
               </div>
@@ -164,121 +224,137 @@ export function Welcome() {
                 <header className="deck__head">
                   <span className="deck__badge">1</span>
                   <div>
-                    <span className="deck__kicker">Week 1 · Shipping</span>
-                    <h2>Break the seal</h2>
+                    <span className="deck__kicker">Week 1 · Break the seal</span>
+                    <h2>Publish one thing</h2>
                   </div>
                   <span className="deck__count">{completed}/{HERO_MILESTONES.length}</span>
                 </header>
 
                 <ul className="deck__list">
-                  {HERO_MILESTONES.map((item, index) => {
-                    const done = index < completed;
-                    return (
-                      <li key={item.title} className={done ? "done" : ""}>
-                        <span className="deck__tick">{done ? <Check size={13} strokeWidth={3} /> : null}</span>
-                        <span className="deck__body">
-                          <span className="deck__title">{item.title}</span>
-                          {/* Mono, because this is a fact the app verified rather
-                              than a claim it is making. */}
-                          <span className="deck__evidence">{item.evidence}</span>
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {HERO_MILESTONES.map((item, index) => (
+                    <li key={item.title} className={index < completed ? "done" : ""}>
+                      <span className="deck__tick">
+                        {index < completed ? <Check size={13} strokeWidth={3} /> : null}
+                      </span>
+                      <span className="deck__body">
+                        <span className="deck__title">{item.title}</span>
+                        {/* Mono: this is a fact the app verified, not a claim it made. */}
+                        <span className="deck__evidence">{item.evidence}</span>
+                      </span>
+                    </li>
+                  ))}
                 </ul>
 
                 <footer className="deck__foot">
                   <div className="deck__bar"><i style={{ width: `${(completed / HERO_MILESTONES.length) * 100}%` }} /></div>
-                  <span>{completed === HERO_MILESTONES.length ? "Week 1 complete — week 2 opens" : "No checkboxes. It reads your work."}</span>
+                  <span>{completed === HERO_MILESTONES.length ? "Week 1 done — week 2 opens" : "No checkboxes. It reads your work."}</span>
                 </footer>
               </article>
             </div>
           </div>
 
-          <span className="stage__hint" style={{ opacity: 1 - progress * 3 }}>Scroll</span>
+          <span className="stage__hint" style={{ opacity: Math.max(0, 1 - progress * 4) }}>Scroll</span>
         </div>
       </section>
 
-      {/* --------------------------------------------------------- how it --- */}
-      <section className="band band--how" ref={howRef}>
+      {/* --------------------------------------------------------- problem -- */}
+      <section className="band band--problem" ref={problemRef}>
         <header className="band__head">
-          <span className="band__eyebrow">The loop</span>
-          <h2>Five moves, and the plan keeps score.</h2>
-          <p>
-            Each milestone names the evidence that finishes it. There is no way to mark something
-            done without doing it, and no way to do it without the plan noticing.
-          </p>
+          <span className="band__eyebrow">What we found</span>
+          <h2>Four things stop people publishing. None of them is laziness.</h2>
         </header>
 
-        <ol className="loop">
-          {[
-            { icon: <Lightbulb size={18} />, name: "Capture", said: "Something you were asked about.", proof: "an idea with substance" },
-            { icon: <Sparkles size={18} />, name: "Choose", said: "Three angles. Pick one.", proof: "an angle selected" },
-            { icon: <Mic size={18} />, name: "Rehearse", said: "Privately, before anyone sees.", proof: "a scored take" },
-            { icon: <ShieldCheck size={18} />, name: "Check", said: "It reads the draft you wrote.", proof: "a check that ran" },
-            { icon: <Rocket size={18} />, name: "Publish", said: "Done beats perfect.", proof: "a piece that went out" },
-          ].map((step, index) => (
-            <li key={step.name} style={{ "--d": `${index * 70}ms` } as React.CSSProperties}>
-              <span className="loop__icon">{step.icon}</span>
-              <strong>{step.name}</strong>
-              <p>{step.said}</p>
-              <span className="loop__proof">finishes on {step.proof}</span>
-            </li>
+        <div className="frictions">
+          {FRICTIONS.map((item, index) => (
+            <article className="friction" key={item.name} style={{ "--d": `${index * 90}ms` } as React.CSSProperties}>
+              <span className="friction__icon">{item.icon}</span>
+              <strong>{item.name}</strong>
+              <p>{item.body}</p>
+            </article>
           ))}
-        </ol>
+        </div>
+
+        <p className="rootcause">
+          <span>Root cause</span>
+          Creators don't lack motivation. They lack a system that makes the next action feel
+          safe and achievable.
+        </p>
       </section>
 
-      {/* --------------------------------------------------------- vanity --- */}
-      <section className="band band--vanity" ref={vanityRef}>
-        <div className="vanity">
-          <p className="vanity__lead">There is no follower count in this app.</p>
-          <p className="vanity__body">
-            Not hidden in a settings menu — <em>absent</em>. You cannot control who watches, so
-            counting them only teaches you to feel bad on a schedule. Creator Compass counts days
-            you worked, drafts you finished, and pieces you published. All yours.
+      {/* ---------------------------------------------------------- people -- */}
+      <section className="band band--people" ref={peopleRef}>
+        <header className="band__head">
+          <span className="band__eyebrow">Who we built it for</span>
+          <h2>Three creators, three stages, one shared job.</h2>
+          <p>Different contexts. The same need for a clear, low-pressure next step.</p>
+        </header>
+
+        <div className="people">
+          {PEOPLE.map((person, index) => (
+            <figure className="person" key={person.name} style={{ "--d": `${index * 110}ms` } as React.CSSProperties}>
+              <Quote size={20} className="person__mark" />
+              <blockquote>{person.quote}</blockquote>
+              <figcaption>
+                <strong>{person.name}</strong>
+                <span>{person.role}</span>
+              </figcaption>
+              <span className="person__need">Needs · {person.needs}</span>
+            </figure>
+          ))}
+        </div>
+
+        <p className="shared-job">
+          <em>Shared job:</em> move from intention to one confident action.
+        </p>
+      </section>
+
+      {/* ------------------------------------------------------------ loop -- */}
+      <section className="band band--loop" ref={loopRef}>
+          <header className="band__head">
+            <span className="band__eyebrow">The support loop</span>
+            <h2>Six parts. One piece of content moving forward.</h2>
+            <p>Each has a job, and each hands off to the next. The last one is the reason the loop keeps going.</p>
+          </header>
+
+          {/* The rail fills as you scroll, so the loop draws itself. */}
+          <div className="loop" style={{ "--lit": lit, "--fill": `${(lit / LOOP.length) * 100}%` } as React.CSSProperties}>
+            <div className="loop__rail" aria-hidden="true"><i /></div>
+            {LOOP.map((step, index) => (
+              <article className={`loop__step ${index < lit ? "is-lit" : ""}`} key={step.name}>
+                <span className="loop__node">{step.icon}</span>
+                <span className="loop__index">{index + 1}</span>
+                <strong>{step.name}</strong>
+                <p>{step.job}</p>
+              </article>
+            ))}
+          </div>
+      </section>
+
+      {/* --------------------------------------------------------- outcome -- */}
+      <section className="band band--outcome" ref={outcomeRef}>
+        <div className="outcome">
+          <header>
+            <span className="band__eyebrow band__eyebrow--light">The outcome</span>
+            <h2>Not one published post. A creator who knows how to publish the next one.</h2>
+          </header>
+
+          <div className="outcome__grid">
+            {OUTCOMES.map((item, index) => (
+              <div className="outcome__item" key={item.label} style={{ "--d": `${index * 120}ms` } as React.CSSProperties}>
+                <strong>{item.label}</strong>
+                <p>{item.body}</p>
+              </div>
+            ))}
+          </div>
+
+          <p className="principle">
+            <span>Our design principle</span>
+            Progress is measured through actions you control — not views, likes or followers.
           </p>
         </div>
       </section>
 
-      {/* ------------------------------------------------------- practice --- */}
-      <section className="band band--practice" ref={practiceRef}>
-        <div className="practice-split">
-          <div className="practice-split__copy">
-            <span className="band__eyebrow">Confidence Coach</span>
-            <h2>Be bad at it in private first.</h2>
-            <p>
-              Camera nerves stop more people than bad ideas do. Record a take nobody will ever see
-              and get six specific notes back — then run it again and change one of them.
-            </p>
-          </div>
-
-          <div className="scorecard">
-            <div className="scorecard__head">
-              <span>Take 3 · 41s</span>
-              <strong>72<small>/100</small></strong>
-            </div>
-            {[
-              ["Pace", 78, "+6"], ["Clarity", 81, "+4"], ["Energy", 66, "+11"],
-              ["Filler words", 58, "+13"], ["Steadiness", 74, "+2"], ["Opening", 75, "+9"],
-            ].map(([label, value, delta], index) => (
-              <div
-                className="scorecard__row"
-                key={label as string}
-                // Width travels as a custom property, not an inline width: an
-                // inline width would beat the stylesheet and kill the fill.
-                style={{ "--d": `${index * 60}ms`, "--w": `${value}%` } as React.CSSProperties}
-              >
-                <span>{label}</span>
-                <div className="scorecard__track"><i /></div>
-                <em>{delta}</em>
-              </div>
-            ))}
-            <p className="scorecard__note">Six dimensions, and the change since your last take.</p>
-          </div>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------------ cta --- */}
+      {/* ------------------------------------------------------------- cta -- */}
       <section className="band band--cta" ref={ctaRef}>
         <h2>Four weeks from now, three things exist that don't today.</h2>
         <button className="cta cta--large" onClick={() => navigate(paths.onboarding)}>

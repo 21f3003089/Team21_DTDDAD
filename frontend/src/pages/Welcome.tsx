@@ -192,9 +192,18 @@ export function Welcome() {
       {/* ------------------------------------------------------------ hero -- */}
       <section className="stage" ref={stageRef}>
         <div className="stage__pin">
+          <nav className="hero-nav">
+            <span className="hero-nav__brand">
+              <span className="hero-nav__mark"><Compass size={17} /></span>
+              Creator Compass
+            </span>
+            <button className="hero-nav__cta" onClick={() => navigate(paths.onboarding)}>
+              Start free <ArrowRight size={15} />
+            </button>
+          </nav>
+
           <div className="hero">
             <div className="hero__copy">
-              <span className="hero__eyebrow">Creator Compass</span>
               <h1>From “I want to create” to “<em>I published.</em>”</h1>
               <p className="hero__lede">
                 A four-week path that turns a vague intention into one scheduled, doable task —
@@ -251,6 +260,17 @@ export function Welcome() {
                 </footer>
               </article>
             </div>
+          </div>
+
+          {/* The strip carries the four frictions the research named, so the
+              bottom of the screen states the problem instead of trailing off. */}
+          <div className="hero-strip">
+            {FRICTIONS.map((item) => (
+              <span key={item.name}>{item.icon}<em>{item.name}</em></span>
+            ))}
+            <span className="hero-strip__tail">
+              <ArrowRight size={13} /> all four, handled
+            </span>
           </div>
 
           <span className="stage__hint" style={{ opacity: Math.max(0, 1 - progress * 4) }}>Scroll</span>

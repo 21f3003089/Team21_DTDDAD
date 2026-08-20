@@ -1,4 +1,6 @@
 import { LoaderCircle, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useEffect } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { CreatorBot } from "./CreatorBot";
 
@@ -99,10 +101,25 @@ export function SectionTitle({ title, sub, action }: { title: string; sub?: stri
   );
 }
 
+/**
+ * Rendered through a portal to `document.body`, which is not optional.
+ *
+ * The page wrapper animates `transform` and carries a `view-transition-name`,
+ * and either makes it the containing block for `position: fixed`. Inside it the
+ * backdrop covered only the content column and the dialog sat wherever that
+ * box happened to be, rather than centred on the screen.
+ */
 export function Modal({ title, onClose, children, wide = false }: {
   title: string; onClose: () => void; children: ReactNode; wide?: boolean;
 }) {
-  return (
+  // Escape should always close a dialog; a mouse is not the only way out.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <div className={`modal ${wide ? "modal--wide" : ""}`} onClick={(event) => event.stopPropagation()}>
         <header className="modal__head">
@@ -111,7 +128,8 @@ export function Modal({ title, onClose, children, wide = false }: {
         </header>
         <div className="modal__body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

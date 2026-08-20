@@ -116,6 +116,10 @@ export interface Piece {
   publishedAt: string | null;
   /** Set when the creator publishes elsewhere and tells us. */
   selfReported: boolean;
+  /** The live post, if they pasted the link. Turns a claim into a record. */
+  publishedUrl: string | null;
+  publishedTitle: string | null;
+  publishedThumb: string | null;
 }
 
 export interface CycleWeek { week: number; title: string; outcome: string; focus: string }

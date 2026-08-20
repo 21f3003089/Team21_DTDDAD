@@ -54,7 +54,7 @@ type Action =
   | { type: "reopenIdea"; ideaId: string }
   | { type: "saveDraft"; pieceId: string; draft: string }
   | { type: "runCheck"; pieceId: string }
-  | { type: "publish"; pieceId: string; selfReported?: boolean }
+  | { type: "publish"; pieceId: string; selfReported?: boolean; url?: string | null; title?: string | null; thumb?: string | null }
   | { type: "unpublish"; pieceId: string }
   | { type: "recordTake"; seconds: number; pieceId: string | null }
   | { type: "writeReflection"; week: number; prompt: string; body: string }
@@ -204,6 +204,9 @@ function reducer(state: CompassState, action: Action): CompassState {
         checkedAt: null,
         publishedAt: null,
         selfReported: false,
+        publishedUrl: null,
+        publishedTitle: null,
+        publishedThumb: null,
       };
       const next: CompassState = {
         ...state,
@@ -275,7 +278,14 @@ function reducer(state: CompassState, action: Action): CompassState {
         ...state,
         pieces: state.pieces.map((item) =>
           item.id === piece.id
-            ? { ...item, publishedAt: new Date().toISOString(), selfReported: Boolean(action.selfReported) }
+            ? {
+                ...item,
+                publishedAt: new Date().toISOString(),
+                selfReported: Boolean(action.selfReported),
+                publishedUrl: action.url ?? null,
+                publishedTitle: action.title ?? null,
+                publishedThumb: action.thumb ?? null,
+              }
             : item,
         ),
         ideas: state.ideas.map((idea) => (idea.pieceId === piece.id ? { ...idea, status: "published" } : idea)),
@@ -287,7 +297,9 @@ function reducer(state: CompassState, action: Action): CompassState {
       return {
         ...state,
         pieces: state.pieces.map((piece) =>
-          piece.id === action.pieceId ? { ...piece, publishedAt: null, selfReported: false } : piece,
+          piece.id === action.pieceId
+            ? { ...piece, publishedAt: null, selfReported: false, publishedUrl: null, publishedTitle: null, publishedThumb: null }
+            : piece,
         ),
         ideas: state.ideas.map((idea) =>
           idea.pieceId === action.pieceId ? { ...idea, status: "in-production" } : idea,

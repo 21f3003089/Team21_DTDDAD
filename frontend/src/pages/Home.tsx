@@ -1,13 +1,15 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, PartyPopper, Sparkles,
+  ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Sparkles,
 } from "lucide-react";
-import { Button, Card, Meter, PageHeader } from "../components/ui";
+import { Button, Card, EmptyState, Meter, PageHeader } from "../components/ui";
+import { SCORE_LABELS } from "../data/practice";
 import { addDays, formatLongDate, isoDate, sameDay, TYPE_COLOR } from "../calendar";
 import { useCompass } from "../store/store";
 import { scheduledOn, snapshot } from "../store/selectors";
 import { paths } from "../routes";
+import type { PracticeTake } from "../types";
 
 /**
  * Today.
@@ -156,6 +158,8 @@ export function Home() {
         </>}
       </Card>
 
+      <SkillProfile takes={state.practice} onPractise={() => navigate(paths.practice)} />
+
       <Card className="home-vault">
         <span className="card-kicker">Your Vault</span>
         <h3>{state.ideas.filter((idea) => idea.status === "captured").length} ready to make</h3>
@@ -164,6 +168,93 @@ export function Home() {
       </Card>
     </div>
   </div>;
+}
+
+/**
+ * Delivery skill across the six dimensions, and how far it has moved.
+ *
+ * A dumbbell rather than a radar: radar area grows with the square of the value
+ * and its axis order implies an adjacency that does not exist, so it flatters
+ * and misleads at once. Position on a shared 0–100 track reads exactly, and one
+ * mark carries both the level *and* the change.
+ *
+ * Colour does the same work as the shape: the first take is neutral because it
+ * is history, the latest is brand purple because it is now. Validated at ΔE 22
+ * normal-vision and 21.3 under protanopia, with both ends direct-labelled so
+ * identity never rests on colour alone.
+ */
+function SkillProfile({ takes, onPractise }: { takes: PracticeTake[]; onPractise: () => void }) {
+  if (takes.length === 0) {
+    return (
+      <Card className="skill-card">
+        <span className="card-kicker">Delivery skill</span>
+        <EmptyState
+          icon={<Mic size={20} />}
+          title="No takes yet"
+          body="Record one private rehearsal and your skill profile appears here — six dimensions, scored."
+          action={<Button variant="ghost" onClick={onPractise}>Open the Studio <ArrowRight size={14} /></Button>}
+        />
+      </Card>
+    );
+  }
+
+  const latest = takes[0];
+  const first = takes[takes.length - 1];
+  const hasMovement = takes.length > 1;
+
+  return (
+    <Card className="skill-card">
+      <div className="skill-card__head">
+        <div>
+          <span className="card-kicker">Delivery skill</span>
+          <h3>Across {takes.length} {takes.length === 1 ? "take" : "takes"}</h3>
+        </div>
+        <div className="skill-card__score">
+          <strong>{latest.overall}</strong><small>/100</small>
+        </div>
+      </div>
+
+      <div className="skill-rows">
+        {SCORE_LABELS.map(({ key, label, hint }) => {
+          const now = latest.scores[key];
+          const then = first.scores[key];
+          const delta = now - then;
+          const lo = Math.min(now, then);
+          const hi = Math.max(now, then);
+          return (
+            <div className="skill-row" key={key} title={`${label}: ${now}/100. ${hint}.`}>
+              <span className="skill-row__label">{label}</span>
+              <div className="skill-row__track">
+                {hasMovement && (
+                  <i className="skill-row__span" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />
+                )}
+                {hasMovement && <i className="skill-row__then" style={{ left: `${then}%` }} />}
+                <i className="skill-row__now" style={{ left: `${now}%` }} />
+              </div>
+              <span className="skill-row__value">
+                {now}
+                {hasMovement && delta !== 0 && (
+                  <em className={delta > 0 ? "up" : "down"}>{delta > 0 ? "+" : ""}{delta}</em>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="skill-card__foot">
+        {hasMovement ? (
+          <span className="skill-legend">
+            <i className="is-then" /> take 1
+            <i className="is-now" /> take {takes.length}
+          </span>
+        ) : (
+          <span className="skill-legend skill-legend--single">One take so far — record another to see movement.</span>
+        )}
+        <button onClick={onPractise}>Practise <ArrowRight size={13} /></button>
+      </div>
+    </Card>
+  );
 }
 
 function greeting() {

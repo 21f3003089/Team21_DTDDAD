@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, Check, CheckCircle2, Lightbulb, Mic, PenSquare,
-  Rocket, ShieldCheck, Sparkles, Wand2,
+  ExternalLink, Rocket, ShieldCheck, Sparkles, Wand2,
 } from "lucide-react";
 import { Button, Card, EmptyState, Modal, PageHeader, ScorePill, Toast } from "../components/ui";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
 import { paths } from "../routes";
+import { looksLikeUrl, readPublished } from "../data/published";
 import type { CheckDimension, Piece } from "../types";
 
 /**
@@ -34,6 +35,8 @@ export function Studio() {
   const [draft, setDraft] = useState(piece?.draft ?? "");
   const [stage, setStage] = useState<Stage>("Draft");
   const [confirming, setConfirming] = useState(false);
+  const [link, setLink] = useState("");
+  const [fetching, setFetching] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Switching pieces (publishing one, starting the next) must load the new text.
@@ -199,8 +202,19 @@ export function Studio() {
           <h3>This one is out.</h3>
           <p>
             Published {new Date(piece.publishedAt!).toLocaleDateString(undefined, { month: "long", day: "numeric" })}.
-            {piece.selfReported && " You posted it outside the app and told us — that counts the same."}
+            {piece.selfReported && " You posted it and told us — that counts the same."}
           </p>
+
+          {piece.publishedUrl && (
+            <a className="published-link" href={piece.publishedUrl} target="_blank" rel="noreferrer noopener">
+              {piece.publishedThumb && <img src={piece.publishedThumb} alt="" />}
+              <span>
+                <strong>{piece.publishedTitle ?? piece.publishedUrl}</strong>
+                <small>{new URL(piece.publishedUrl).hostname.replace("www.", "")} · opens in a new tab</small>
+              </span>
+              <ExternalLink size={15} />
+            </a>
+          )}
           <div className="studio-actions">
             <Button onClick={() => navigate(paths.plan)}>Back to the plan <ArrowRight size={15} /></Button>
             <Button variant="ghost" onClick={() => dispatch({ type: "unpublish", pieceId: piece.id })}>
@@ -241,21 +255,59 @@ export function Studio() {
     {confirming && (
       <Modal title="Mark as published" onClose={() => setConfirming(false)}>
         <p className="modal-lead">
-          Creator Compass cannot see your {state.profile!.platform} account, so this is your word — and
-          your word is enough. It advances your plan and your rhythm exactly as if we had watched you do it.
+          Creator Compass cannot see your {state.profile!.platform} account, so this is your word —
+          and your word is enough. Paste the link if you have it and this piece becomes a record you
+          can open again, not just a tick.
         </p>
+
+        <label className="field">
+          <span className="field-label">Link to the post <em className="field-optional">optional</em></span>
+          <input
+            autoFocus
+            value={link}
+            placeholder={state.profile!.platform === "YouTube"
+              ? "https://youtube.com/watch?v=…"
+              : "https://instagram.com/p/…"}
+            onChange={(event) => setLink(event.target.value)}
+          />
+          <small className="field-note">
+            {state.profile!.platform === "YouTube"
+              ? "We read the title and thumbnail straight from YouTube — no account connected."
+              : "Stored on this device so you can jump back to it later."}
+          </small>
+        </label>
+
         <div className="modal-actions">
           <Button variant="ghost" onClick={() => setConfirming(false)}>Not yet</Button>
-          <Button onClick={() => {
-            dispatch({ type: "publish", pieceId: piece.id, selfReported: true });
-            setConfirming(false);
-            flash("Published — that's one out");
-          }}>
+          <Button
+            loading={fetching}
+            onClick={async () => {
+              // The link is a bonus, never a gate: a failed lookup still publishes.
+              let meta = null;
+              if (looksLikeUrl(link)) {
+                setFetching(true);
+                meta = await readPublished(link);
+                setFetching(false);
+              }
+              dispatch({
+                type: "publish",
+                pieceId: piece.id,
+                selfReported: true,
+                url: meta?.url ?? null,
+                title: meta?.title ?? null,
+                thumb: meta?.thumbnail ?? null,
+              });
+              setConfirming(false);
+              setLink("");
+              flash("Published — that's one out");
+            }}
+          >
             <Sparkles size={16} /> Yes, it's live
           </Button>
         </div>
       </Modal>
     )}
+
   </>;
 }
 

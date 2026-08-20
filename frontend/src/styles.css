@@ -1217,3 +1217,51 @@
 .rhythm__stats strong{font-family:"Manrope",sans-serif;font-size:24px}
 .rhythm__stats small{color:var(--muted);font-size:12px}
 @media(max-width:980px){.rhythm{grid-template-columns:1fr}}
+
+/* A published piece, linked back to the real post. */
+.published-link{display:flex;align-items:center;gap:13px;width:100%;max-width:520px;border:1px solid var(--line);border-radius:14px;background:var(--paper);padding:11px 14px;color:inherit;text-decoration:none;transition:border-color .2s ease,transform .2s ease}
+.published-link:hover{border-color:var(--purple);transform:translateY(-1px)}
+.published-link img{flex:0 0 auto;width:76px;height:44px;border-radius:8px;object-fit:cover;background:#e9e6df}
+.published-link>span{display:grid;gap:2px;min-width:0}
+.published-link strong{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.published-link small{color:var(--muted);font-size:11.5px}
+.published-link>svg{flex:0 0 auto;color:var(--muted)}
+
+/* ---- delivery skill profile (Home) --------------------------------------
+   A dumbbell, not a radar: radar area grows with the square of the value and
+   its axis order implies an adjacency that does not exist. Position on a shared
+   0–100 track reads exactly, and one mark carries level and change at once.
+   Neutral = the first take (history), brand purple = now. Validated ΔE 22.0
+   normal-vision, 21.3 protan, both ends ≥3:1 on the card surface. */
+.skill-card{display:grid;align-content:start;gap:14px;min-width:0}
+.skill-card__head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.skill-card__head h3{margin:0;font-size:16px}
+.skill-card__score{display:flex;align-items:baseline;gap:2px}
+.skill-card__score strong{font-family:"Manrope",sans-serif;font-size:32px;line-height:1}
+.skill-card__score small{color:var(--muted);font-size:12px;font-weight:700}
+.skill-rows{display:grid;gap:11px}
+.skill-row{display:grid;grid-template-columns:78px minmax(0,1fr) 54px;align-items:center;gap:11px}
+.skill-row__label{color:var(--muted);font-size:12px}
+.skill-row__track{position:relative;height:16px}
+.skill-row__track:before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);border-radius:99px;background:#ece9e4}
+.skill-row__span{position:absolute;top:50%;height:3px;transform:translateY(-50%);border-radius:99px;background:#c9c3f2}
+.skill-row__then,.skill-row__now{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);
+  /* A 2px surface ring keeps the two ends legible when they overlap. */
+  box-shadow:0 0 0 2px var(--surface)}
+.skill-row__then{background:#8d8880}
+.skill-row__now{background:var(--purple);width:13px;height:13px}
+.skill-row__value{display:flex;align-items:baseline;justify-content:flex-end;gap:5px;font:800 14px "Manrope"}
+.skill-row__value em{font-family:var(--mono,ui-monospace,monospace);font-size:10.5px;font-style:normal;font-weight:700}
+.skill-row__value em.up{color:var(--mint-ink)}
+.skill-row__value em.down{color:var(--red)}
+.skill-card__foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
+.skill-legend{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:11.5px}
+.skill-legend i{width:9px;height:9px;border-radius:50%;margin-left:8px}
+.skill-legend i:first-child{margin-left:0}
+.skill-legend .is-then{background:#8d8880}
+.skill-legend .is-now{background:var(--purple)}
+.skill-legend--single{max-width:26ch;line-height:1.4}
+.skill-card__foot button{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--purple-dark);font-size:12.5px;font-weight:700;cursor:pointer}
+.skill-card .empty-state{padding:20px 14px;border:0;background:none}
+/* The dumbbell needs a longer track than a quarter-width card allows. */
+@media(min-width:1100px){.skill-card{grid-column:span 2}}

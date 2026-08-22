@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowRight, Check, CircleDot, Info, Mic, Play, Quote, Square,
-  TrendingDown, TrendingUp, Volume2,
+  ArrowRight, Camera, Check, CircleDot, Info, Mic, Play, Quote, Square,
+  TrendingDown, TrendingUp, Video, Volume2,
 } from "lucide-react";
 import { Button, Card, EmptyState, PageHeader, ScorePill, SectionTitle } from "../components/ui";
 import { SCORE_LABELS, takeDelta } from "../data/practice";
@@ -31,23 +31,56 @@ export function Practice() {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [justScored, setJustScored] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
+  const liveVideo = useRef<HTMLVideoElement | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
 
   const takes = state.practice;
   const latest = takes[0] ?? null;
   const previous = takes[1] ?? null;
   const delta = latest ? takeDelta(latest, previous) : null;
 
-  useEffect(() => () => { if (timer.current) window.clearInterval(timer.current); }, []);
+  useEffect(() => () => {
+    if (timer.current) window.clearInterval(timer.current);
+    stream.current?.getTracks().forEach((track) => track.stop());
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
-  function start() {
-    setRecording(true);
-    setSeconds(0);
-    timer.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+  async function start() {
+    setCameraError(null);
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true,
+      });
+      stream.current = media;
+      if (liveVideo.current) liveVideo.current.srcObject = media;
+      chunks.current = [];
+      const mediaRecorder = new MediaRecorder(media);
+      recorder.current = mediaRecorder;
+      mediaRecorder.ondataavailable = (event) => { if (event.data.size) chunks.current.push(event.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunks.current, { type: mediaRecorder.mimeType || "video/webm" });
+        setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return URL.createObjectURL(blob); });
+      };
+      mediaRecorder.start();
+      setRecording(true);
+      setSeconds(0);
+      timer.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    } catch {
+      setCameraError("Camera and microphone access is needed for a video take. Allow access in your browser, then try again.");
+    }
   }
 
   function stop() {
     if (timer.current) window.clearInterval(timer.current);
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
     setRecording(false);
     dispatch({ type: "recordTake", seconds, pieceId: view.piece?.id ?? null });
     setJustScored(new Date().toISOString());
@@ -60,8 +93,8 @@ export function Practice() {
   return <>
     <PageHeader
       eyebrow="Confidence Coach"
-      title="Private practice. Nobody hears this but you."
-      description="One take, one note, one change. That is the whole method — and it is the fastest way past a camera you are scared of."
+      title="Private video practice. Nobody sees this but you."
+      description="Record with your camera and microphone, watch the take back, then change one thing. Your video stays in this browser session."
       action={view.piece
         ? <Button variant="ghost" onClick={() => navigate(paths.studio)}>Back to the Studio <ArrowRight size={15} /></Button>
         : undefined}
@@ -70,16 +103,11 @@ export function Practice() {
     <div className="practice-layout">
       <div className="practice-main">
         <Card className={`recorder ${recording ? "recording" : ""}`}>
-          <div className="recorder__visual" aria-hidden="true">
-            {Array.from({ length: 28 }, (_, index) => (
-              <i
-                key={index}
-                style={{
-                  height: recording ? `${18 + Math.abs(Math.sin((seconds + index) * 0.7)) * 62}%` : "16%",
-                  animationDelay: `${index * 0.04}s`,
-                }}
-              />
-            ))}
+          <div className="video-recorder">
+            <video ref={liveVideo} className={recording ? "visible" : ""} autoPlay muted playsInline />
+            {!recording && previewUrl && <video className="visible" src={previewUrl} controls playsInline />}
+            {!recording && !previewUrl && <div className="video-recorder__empty"><Camera size={36} /><strong>Your camera preview appears here</strong><small>Nothing is uploaded or shared.</small></div>}
+            {recording && <span className="video-recorder__live"><i /> REC</span>}
           </div>
 
           <div className="recorder__body">
@@ -91,20 +119,21 @@ export function Practice() {
               : <p>No piece in production — this is a free rehearsal.</p>}
 
             {!recording
-              ? <Button onClick={start}><Mic size={17} /> {takes.length ? "Start another take" : "Start your first take"}</Button>
+              ? <Button onClick={start}><Video size={17} /> {takes.length ? "Record another video take" : "Record your first video take"}</Button>
               : <Button variant="danger" onClick={stop}><Square size={15} /> Stop and score</Button>}
 
             {recording && seconds < 12 && (
               <small className="recorder__hint">Keep going — under 12 seconds is too short to score properly.</small>
             )}
           </div>
+          {cameraError && <p className="camera-error"><Info size={14} /> {cameraError}</p>}
         </Card>
 
         {/* Never pretend. The duration is real; the analysis is simulated, and
             saying so is the same rule the AI copy followed. */}
         <p className="practice-disclosure">
-          <Info size={13} /> Timing is measured. The delivery analysis is simulated for this prototype —
-          it models how scores move with practice rather than listening to your audio.
+          <Info size={13} /> The camera recording and timing are real. Playback stays in this browser session.
+          Delivery scoring is simulated and clearly separated from the recorded video.
         </p>
 
         {latest && (
@@ -182,9 +211,9 @@ export function Practice() {
 
         {!latest && (
           <EmptyState
-            icon={<Mic size={22} />}
+            icon={<Video size={22} />}
             title="No takes yet"
-            body="Say your opening out loud once. It will be worse than you think and better than you fear, and only you will ever know."
+            body="Record your opening once, watch it back privately, and choose one thing to improve in take two."
           />
         )}
       </div>

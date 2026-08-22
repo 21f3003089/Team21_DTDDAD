@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from "react";
 import type { ReactNode } from "react";
 import { analyseIdea } from "../data/analyse";
-import { buildCycle, CYCLE_DAYS } from "../data/buildCycle";
+import { buildCycle, CYCLE_DAYS, scheduleMilestones } from "../data/buildCycle";
 import { runCheck } from "../data/check";
 import { newId } from "../data/ids";
 import { scoreTake } from "../data/practice";
@@ -47,7 +47,7 @@ type Action =
   | { type: "reset" }
   | { type: "onboard"; profile: Profile }
   | { type: "updateProfile"; patch: Partial<Profile> }
-  | { type: "startCycle"; goal?: string; days?: string[] }
+  | { type: "startCycle"; goal?: string; days?: string[]; hoursByDay?: Record<string, number> }
   | { type: "captureIdea"; text: string; image: string | null; source?: Idea["source"] }
   | { type: "chooseAngle"; ideaId: string; angleIndex: number }
   | { type: "parkIdea"; ideaId: string }
@@ -61,6 +61,7 @@ type Action =
   | { type: "scheduleMilestone"; milestoneId: string; date: string | null; time: string | null }
   | { type: "saveSignal"; signal: PulseSignal }
   | { type: "excuseDay"; date: string }
+  | { type: "redeemReward"; rewardId: string; rewardName: string; cost: number }
   | { type: "loadDemo"; state: CompassState };
 
 function log(state: CompassState, type: EventType, label: string, meta: DomainEvent["meta"] = {}): DomainEvent[] {
@@ -155,6 +156,10 @@ function reducer(state: CompassState, action: Action): CompassState {
         ...state.profile,
         goal: action.goal ?? state.profile.goal,
         days: action.days ?? state.profile.days,
+        hoursByDay: action.hoursByDay ?? state.profile.hoursByDay,
+        hoursPerWeek: action.hoursByDay
+          ? Object.values(action.hoursByDay).reduce((sum, hours) => sum + hours, 0)
+          : state.profile.hoursPerWeek,
       };
       const archived = archive(state);
       const number = (state.cycle?.number ?? 0) + 1;
@@ -370,6 +375,18 @@ function reducer(state: CompassState, action: Action): CompassState {
       return { ...next, events: log(next, "recovery_accepted", "Took a lighter comeback plan", { date: action.date }) };
     }
 
+    case "redeemReward": {
+      const next = { ...state };
+      return {
+        ...next,
+        events: log(next, "reward_redeemed", `Redeemed ${action.rewardName}`, {
+          rewardId: action.rewardId,
+          cost: action.cost,
+          code: `CC-${action.rewardId.toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        }),
+      };
+    }
+
     default:
       return state;
   }
@@ -382,7 +399,18 @@ function load(): CompassState {
     const parsed = JSON.parse(raw) as CompassState;
     if (parsed.version !== VERSION) return emptyState;
     // Merged over `emptyState` so a key added after this save still exists.
-    return { ...emptyState, ...parsed };
+    const migrated = { ...emptyState, ...parsed };
+    if (migrated.profile && migrated.cycle) {
+      migrated.cycle = {
+        ...migrated.cycle,
+        milestones: scheduleMilestones(
+          migrated.cycle.milestones.map((milestone) => ({ ...milestone })),
+          migrated.profile,
+          new Date(migrated.cycle.startedAt),
+        ),
+      };
+    }
+    return migrated;
   } catch {
     return emptyState;
   }

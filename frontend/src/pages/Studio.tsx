@@ -31,6 +31,7 @@ export function Studio() {
   const { state, dispatch } = useCompass();
   const view = useMemo(() => snapshot(state), [state]);
   const piece = view.piece;
+  const sourceIdea = state.ideas.find((idea) => idea.pieceId === piece?.id) ?? null;
 
   const [draft, setDraft] = useState(piece?.draft ?? "");
   const [stage, setStage] = useState<Stage>("Draft");
@@ -57,12 +58,12 @@ export function Studio() {
 
   if (!piece) {
     return <>
-      <PageHeader eyebrow="The Studio" title="Nothing in production yet." />
+      <PageHeader eyebrow="Create" title="Nothing is ready to draft yet." />
       <EmptyState
         icon={<Lightbulb size={22} />}
         title="Pick an angle first"
-        body="The Studio opens once you choose which idea to make. Your Vault is where that happens."
-        action={<Button onClick={() => navigate(paths.ideas)}>Open the Vault <ArrowRight size={15} /></Button>}
+        body="Capture a thought and choose one angle. Drafting opens as the next step in the same Create flow."
+        action={<Button onClick={() => navigate(paths.ideas)}>Start creating <ArrowRight size={15} /></Button>}
       />
     </>;
   }
@@ -75,16 +76,19 @@ export function Studio() {
   return <>
     {toast && <Toast message={toast} />}
 
+    <div className="create-journey" aria-label="Create flow">
+      <button onClick={() => navigate(paths.ideas)}><i><Check size={12}/></i><strong>Capture</strong></button><b className="done"/><button onClick={() => navigate(paths.ideas)}><i><Check size={12}/></i><strong>Choose angle</strong></button><b className="done"/>{STAGES.map((name, index) => <span key={name} className={stage === name ? "active" : (index === 0 && draftReady) || (index === 1 && check) || (index === 2 && published) ? "done" : ""}><i>{((index === 0 && draftReady) || (index === 1 && check) || (index === 2 && published)) ? <Check size={12}/> : index + 3}</i><strong>{name}</strong></span>)}</div>
+
     <PageHeader
-      eyebrow={`In production · ${piece.format}`}
+      eyebrow={`Create · ${piece.format}`}
       title={piece.title}
       description={`“${piece.hook}”`}
       action={
-        <Button variant="ghost" onClick={() => navigate(paths.practice)}>
-          <Mic size={16} /> Rehearse it
-        </Button>
+        <div className="create-actions"><Button variant="ghost" onClick={() => navigate(paths.ideas)}>Back to ideas</Button><Button variant="ghost" onClick={() => navigate(paths.practice)}><Mic size={16} /> Rehearse it</Button></div>
       }
     />
+
+    {sourceIdea && <Card className="source-context"><span><Lightbulb size={16}/><strong>From your idea</strong></span><p>{sourceIdea.text}</p><small>Chosen angle · {piece.hook}</small></Card>}
 
     {/* The pipeline. Each stage shows its own state, so you can see where you
         are without opening anything. */}
@@ -117,7 +121,7 @@ export function Studio() {
         <div className="studio-draft__head">
           <div>
             <span className="card-kicker">Write it badly on purpose</span>
-            <p>Editing a bad draft is easier than starting a good one. It saves as you type.</p>
+            <p>This is the actual script or caption your audience will see—not another idea note. Write at least 40 words so the check has enough context. It saves as you type.</p>
           </div>
           <span className={`word-count ${draftReady ? "ok" : ""}`}>{wordCount} / 40 words</span>
         </div>
@@ -225,7 +229,7 @@ export function Studio() {
           <span className="card-kicker">The last step</span>
           <h3>Publish “{piece.title}”</h3>
           <p>
-            Done beats perfect. Post it on {state.profile!.platform}, then mark it here so your plan and
+            Done beats perfect. Post it on {(state.profile!.platforms ?? [state.profile!.platform]).join(" and ")}, then mark it here so your plan and
             your rhythm stay honest.
           </p>
 
@@ -255,7 +259,7 @@ export function Studio() {
     {confirming && (
       <Modal title="Mark as published" onClose={() => setConfirming(false)}>
         <p className="modal-lead">
-          Creator Compass cannot see your {state.profile!.platform} account, so this is your word —
+          Creator Compass cannot see your {(state.profile!.platforms ?? [state.profile!.platform]).join(" or ")} account, so this is your word —
           and your word is enough. Paste the link if you have it and this piece becomes a record you
           can open again, not just a tick.
         </p>

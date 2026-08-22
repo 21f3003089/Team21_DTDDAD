@@ -30,13 +30,6 @@ const LEVELS: { value: Profile["level"]; detail: string }[] = [
   { value: "Posting on and off", detail: "Rhythm keeps breaking" },
 ];
 
-const PACE = [
-  { hours: 2, label: "2 hours", detail: "A couple of evenings" },
-  { hours: 3, label: "3 hours", detail: "The usual starting point" },
-  { hours: 5, label: "5 hours", detail: "Room for extra practice" },
-  { hours: 8, label: "8 hours", detail: "This is a serious push" },
-];
-
 export type GoalQuality = "empty" | "reach" | "too-long" | "measurable" | "needs-number";
 
 const REACH = /\b(views?|likes?|followers?|subscribers?|reach|impressions?|viral|blow up)\b/i;
@@ -79,9 +72,9 @@ export function Onboarding() {
   const [theme, setTheme] = useState("");
   const [nicheDetail, setNicheDetail] = useState("");
   const [level, setLevel] = useState<Profile["level"] | "">("");
-  const [platform, setPlatform] = useState<Platform | "">("");
-  const [hoursPerWeek, setHoursPerWeek] = useState(3);
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [days, setDays] = useState<string[]>(["Tue", "Thu", "Sat"]);
+  const [hoursByDay, setHoursByDay] = useState<Record<string, number>>({ Tue: 1, Thu: 1, Sat: 1 });
   const [confidence, setConfidence] = useState<Profile["confidence"]>("Nervous, but ready");
   const [goal, setGoal] = useState("");
 
@@ -90,32 +83,44 @@ export function Onboarding() {
   const quality = goalQuality(goal);
 
   const suggestions = useMemo(
-    () => (theme && platform ? starterGoals(theme, platform as Platform) : []),
-    [theme, platform],
+    () => (theme && platforms[0] ? starterGoals(theme, platforms[0]) : []),
+    [theme, platforms],
   );
 
   const stepValid = [
     displayName.trim().length >= 2,
-    Boolean(theme) && (theme !== OTHER_THEME || nicheDetail.trim().length >= 2) && Boolean(level) && Boolean(platform),
-    days.length > 0,
+    Boolean(theme) && (theme !== OTHER_THEME || nicheDetail.trim().length >= 2) && Boolean(level) && platforms.length > 0,
+    days.length > 0 && days.every((day) => (hoursByDay[day] ?? 0) > 0),
     goal.trim().length >= 4 && !exceedsOneCycle(goal),
   ];
 
   function toggleDay(day: string) {
-    setDays((current) => (current.includes(day) ? current.filter((item) => item !== day) : [...current, day]));
+    setDays((current) => {
+      if (current.includes(day)) return current.filter((item) => item !== day);
+      setHoursByDay((hours) => ({ ...hours, [day]: hours[day] || 1 }));
+      return [...current, day];
+    });
+  }
+
+  function togglePlatform(platform: Platform) {
+    setPlatforms((current) => current.includes(platform)
+      ? current.filter((item) => item !== platform)
+      : [...current, platform]);
   }
 
   function finish() {
     const profile: Profile = {
       theme, nicheDetail: nicheDetail.trim(), niche,
       level: level as Profile["level"],
-      platform: platform as Platform,
-      goal: goal.trim(), hoursPerWeek, days, confidence,
+      platform: platforms[0], platforms,
+      goal: goal.trim(),
+      hoursPerWeek: days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0),
+      hoursByDay, days, confidence,
       displayName: displayName.trim(),
       createdAt: new Date().toISOString(),
     };
     dispatch({ type: "onboard", profile });
-    navigate(paths.plan);
+    navigate(paths.home);
   }
 
   return (
@@ -193,32 +198,18 @@ export function Onboarding() {
           </fieldset>
 
           <fieldset>
-            <legend>Main platform</legend>
+            <legend>Where do you publish? <em className="field-optional">choose one or both</em></legend>
             <div className="option-grid">
-              <Option selected={platform === "Instagram"} onClick={() => setPlatform("Instagram")} icon={<Instagram />} title="Instagram" detail="Carousels & Reels" />
-              <Option selected={platform === "YouTube"} onClick={() => setPlatform("YouTube")} icon={<Youtube />} title="YouTube" detail="Videos & Shorts" />
+              <Option selected={platforms.includes("Instagram")} onClick={() => togglePlatform("Instagram")} icon={<Instagram />} title="Instagram" detail="Carousels & Reels" />
+              <Option selected={platforms.includes("YouTube")} onClick={() => togglePlatform("YouTube")} icon={<Youtube />} title="YouTube" detail="Videos & Shorts" />
             </div>
+            <small className="field-note">The first one selected sets your plan's primary format. You can publish each piece to both.</small>
           </fieldset>
         </>}
 
         {step === 2 && <>
           <fieldset>
-            <legend>How much time do you really have each week?</legend>
-            <div className="option-grid option-grid--four">
-              {PACE.map((item) => (
-                <Option
-                  key={item.hours} selected={hoursPerWeek === item.hours} onClick={() => setHoursPerWeek(item.hours)}
-                  title={item.label} detail={item.detail}
-                />
-              ))}
-            </div>
-            <small className="field-note">
-              More time adds optional milestones — it never adds pressure to the required ones.
-            </small>
-          </fieldset>
-
-          <fieldset>
-            <legend>Days that usually work</legend>
+            <legend>Which days can you create?</legend>
             <div className="day-grid">
               {DAYS.map((day) => (
                 <button
@@ -232,7 +223,21 @@ export function Onboarding() {
             {days.length === 0 && (
               <p className="goal-feedback warning"><AlertCircle size={14} /> Pick at least one, or there is nowhere to put the work.</p>
             )}
+            <small className="field-note">Choose your creation days—not the days your posts perform best.</small>
           </fieldset>
+
+          {days.length > 0 && <fieldset>
+            <legend>Hours available on each creation day</legend>
+            <div className="availability-grid">
+              {DAYS.filter((day) => days.includes(day)).map((day) => <label key={day}>
+                <span>{day}</span>
+                <input type="number" min="0.5" max="16" step="0.5" value={hoursByDay[day] ?? 1}
+                  onChange={(event) => setHoursByDay((current) => ({ ...current, [day]: Number(event.target.value) }))} />
+                <small>hours</small>
+              </label>)}
+            </div>
+            <small className="field-note"><strong>{days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)} hours total per week.</strong> Use any number that fits—weekends can differ from weekdays.</small>
+          </fieldset>}
 
           <label className="field">
             <span>Publishing feels…</span>
@@ -273,7 +278,7 @@ export function Onboarding() {
             : <span>Nothing here leaves your device.</span>}
           {step < STEPS.length - 1
             ? <Button disabled={!stepValid[step]} onClick={() => setStep(step + 1)}>Continue <ArrowRight size={16} /></Button>
-            : <Button disabled={!stepValid[3]} onClick={finish}>Build my four weeks <ArrowRight size={16} /></Button>}
+            : <Button disabled={!stepValid[3]} onClick={finish}>Open my Today page <ArrowRight size={16} /></Button>}
         </div>
       </div>
     </div>

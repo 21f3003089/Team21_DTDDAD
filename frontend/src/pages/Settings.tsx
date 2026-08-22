@@ -24,29 +24,37 @@ import type { Platform, Profile } from "../types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LEVELS: Profile["level"][] = ["Just starting", "Posted a few times", "Posting on and off"];
-const PACE = [2, 3, 5, 8];
-
-const DIRECTION_KEYS = ["theme", "nicheDetail", "platform"] as const;
-
 export function Settings() {
   const navigate = useNavigate();
   const { state, dispatch } = useCompass();
   const view = useMemo(() => snapshot(state), [state]);
   const profile = state.profile!;
 
-  const [form, setForm] = useState<Profile>(profile);
+  const [form, setForm] = useState<Profile>({
+    ...profile,
+    platforms: profile.platforms?.length ? profile.platforms : [profile.platform],
+    hoursByDay: profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])),
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDirection, setConfirmDirection] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const niche = composeNiche(form.theme, form.nicheDetail);
   const selectedTheme = THEMES.find((item) => item.id === form.theme) ?? null;
-  const directionChanged = DIRECTION_KEYS.some((key) => form[key] !== profile[key]);
+  const directionChanged = form.theme !== profile.theme
+    || form.nicheDetail !== profile.nicheDetail
+    || form.platform !== profile.platform
+    || JSON.stringify(form.platforms) !== JSON.stringify(profile.platforms ?? [profile.platform]);
   const goalChanged = form.goal !== profile.goal;
-  const dirty = JSON.stringify({ ...form, niche }) !== JSON.stringify(profile);
+  const normalizedProfile = {
+    ...profile,
+    platforms: profile.platforms ?? [profile.platform],
+    hoursByDay: profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])),
+  };
+  const dirty = JSON.stringify({ ...form, niche }) !== JSON.stringify(normalizedProfile);
 
   const themeAnswered = form.theme !== OTHER_THEME || form.nicheDetail.trim().length >= 2;
-  const canSave = dirty && themeAnswered && form.days.length > 0
+  const canSave = dirty && themeAnswered && form.days.length > 0 && form.days.every((day) => (form.hoursByDay?.[day] ?? 0) > 0)
     && form.goal.trim().length >= 4 && !exceedsOneCycle(form.goal);
 
   function set<K extends keyof Profile>(key: K, value: Profile[K]) {
@@ -56,6 +64,25 @@ export function Settings() {
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2600);
+  }
+
+  function togglePlatform(platform: Platform) {
+    const current = form.platforms ?? [form.platform];
+    const next = current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform];
+    if (!next.length) return;
+    setForm((value) => ({ ...value, platforms: next, platform: next[0] }));
+  }
+
+  function toggleDay(day: string) {
+    const selected = form.days.includes(day);
+    const days = selected ? form.days.filter((item) => item !== day) : [...form.days, day];
+    const hoursByDay = { ...(form.hoursByDay ?? {}), [day]: form.hoursByDay?.[day] || 1 };
+    setForm((value) => ({ ...value, days, hoursByDay, hoursPerWeek: days.reduce((sum, item) => sum + (hoursByDay[item] || 0), 0) }));
+  }
+
+  function setDayHours(day: string, hours: number) {
+    const hoursByDay = { ...(form.hoursByDay ?? {}), [day]: hours };
+    setForm((value) => ({ ...value, hoursByDay, hoursPerWeek: value.days.reduce((sum, item) => sum + (hoursByDay[item] || 0), 0) }));
   }
 
   function save() {
@@ -122,12 +149,12 @@ export function Settings() {
         </fieldset>
 
         <fieldset>
-          <legend>Main platform</legend>
+          <legend>Where do you publish? <em className="field-optional">choose one or both</em></legend>
           <div className="option-grid">
             {(["Instagram", "YouTube"] as Platform[]).map((platform) => (
               <button
-                type="button" key={platform} className={`option ${form.platform === platform ? "selected" : ""}`}
-                onClick={() => set("platform", platform)} aria-pressed={form.platform === platform}
+                type="button" key={platform} className={`option ${(form.platforms ?? [form.platform]).includes(platform) ? "selected" : ""}`}
+                onClick={() => togglePlatform(platform)} aria-pressed={(form.platforms ?? [form.platform]).includes(platform)}
               >
                 <span className="option__icon">{platform === "Instagram" ? <Instagram /> : <Youtube />}</span>
                 <span><strong>{platform}</strong><small>{platform === "Instagram" ? "Carousels & Reels" : "Videos & Shorts"}</small></span>
@@ -146,27 +173,12 @@ export function Settings() {
         </p>
 
         <fieldset>
-          <legend>Time each week</legend>
-          <div className="option-grid option-grid--four">
-            {PACE.map((hours) => (
-              <button
-                type="button" key={hours} className={`option ${form.hoursPerWeek === hours ? "selected" : ""}`}
-                onClick={() => set("hoursPerWeek", hours)} aria-pressed={form.hoursPerWeek === hours}
-              >
-                <span><strong>{hours} hours</strong></span>
-                <i />
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Days that usually work</legend>
+          <legend>Which days can you create?</legend>
           <div className="day-grid">
             {DAYS.map((day) => (
               <button
                 type="button" key={day} className={form.days.includes(day) ? "selected" : ""}
-                onClick={() => set("days", form.days.includes(day) ? form.days.filter((item) => item !== day) : [...form.days, day])}
+                onClick={() => toggleDay(day)}
               >
                 <span>{day[0]}</span><small>{day}</small>
               </button>
@@ -176,6 +188,19 @@ export function Settings() {
         {form.days.length === 0 && (
           <p className="goal-feedback warning"><AlertCircle size={14} /> Pick at least one day.</p>
         )}
+
+        {form.days.length > 0 && <fieldset>
+          <legend>Hours available on each creation day</legend>
+          <div className="availability-grid">
+            {DAYS.filter((day) => form.days.includes(day)).map((day) => <label key={day}>
+              <span>{day}</span>
+              <input type="number" min="0.5" max="16" step="0.5" value={form.hoursByDay?.[day] ?? 1}
+                onChange={(event) => setDayHours(day, Number(event.target.value))} />
+              <small>hours</small>
+            </label>)}
+          </div>
+          <small className="field-note"><strong>{form.hoursPerWeek} hours total per week.</strong> Weekends and weekdays can be different.</small>
+        </fieldset>}
 
         <label className="field">
           <span>Publishing feels…</span>

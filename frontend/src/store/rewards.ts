@@ -31,8 +31,19 @@ const ACTIVITY: EventType[] = [
 ];
 
 export function coins(state: CompassState): number {
-  return state.events.reduce((total, event) => total + (COIN_VALUE.get(event.type) ?? 0), 0);
+  return state.events.reduce((total, event) =>
+    total + (COIN_VALUE.get(event.type) ?? 0) - (event.type === "reward_redeemed" ? Number(event.meta.cost ?? 0) : 0), 0);
 }
+
+export interface Reward { id: string; brand: string; title: string; cost: number; category: string; color: string }
+export const REWARD_CATALOG: Reward[] = [
+  { id: "amazon-250", brand: "Amazon", title: "₹250 shopping voucher", cost: 120, category: "Shopping", color: "#ff9900" },
+  { id: "flipkart-250", brand: "Flipkart", title: "₹250 shopping voucher", cost: 120, category: "Shopping", color: "#2874f0" },
+  { id: "youtube-premium", brand: "YouTube", title: "1 month Premium", cost: 160, category: "Creator tools", color: "#ff0033" },
+  { id: "canva-pro", brand: "Canva", title: "1 month Canva Pro", cost: 180, category: "Creator tools", color: "#7d2ae8" },
+  { id: "xbox-500", brand: "Xbox", title: "₹500 gift card", cost: 220, category: "Gaming", color: "#107c10" },
+  { id: "swiggy-250", brand: "Swiggy", title: "₹250 food voucher", cost: 120, category: "Everyday", color: "#fc8019" },
+];
 
 export const dayOf = (iso: string) => iso.slice(0, 10);
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -139,10 +150,10 @@ export function totalActions(state: CompassState): number {
 export function coinHistory(state: CompassState) {
   return [...state.events]
     .reverse()
-    .filter((event) => COIN_VALUE.has(event.type))
+    .filter((event) => COIN_VALUE.has(event.type) || event.type === "reward_redeemed")
     .map((event: DomainEvent) => ({
       label: event.label,
-      amount: COIN_VALUE.get(event.type) ?? 0,
+      amount: event.type === "reward_redeemed" ? -Number(event.meta.cost ?? 0) : (COIN_VALUE.get(event.type) ?? 0),
       at: event.at,
     }));
 }

@@ -35,8 +35,12 @@ export interface Profile {
   niche: string;
   level: "Just starting" | "Posted a few times" | "Posting on and off";
   platform: Platform;
+  /** All publishing destinations. `platform` remains the primary plan format. */
+  platforms?: Platform[];
   goal: string;
   hoursPerWeek: number;
+  /** Optional per-creation-day availability, in hours. */
+  hoursByDay?: Record<string, number>;
   days: string[];
   confidence: "Nervous, but ready" | "Unsure where to start" | "Comfortable, need consistency";
   displayName: string;
@@ -201,7 +205,7 @@ export type EventType =
   | "idea_captured" | "idea_developed" | "idea_parked"
   | "piece_created" | "draft_saved" | "practice_recorded"
   | "check_run" | "piece_published" | "reflection_written"
-  | "milestone_scheduled" | "recovery_accepted" | "day_excused";
+  | "milestone_scheduled" | "recovery_accepted" | "day_excused" | "reward_redeemed";
 
 export interface DomainEvent {
   id: string;

@@ -95,6 +95,8 @@ export function Home() {
           const isWorkDay = state.profile!.days.includes(
             day.toLocaleDateString("en-GB", { weekday: "short" }),
           );
+          const weekday = day.toLocaleDateString("en-GB", { weekday: "short" });
+          const available = state.profile!.hoursByDay?.[weekday];
           return (
             <button
               key={iso}
@@ -103,12 +105,16 @@ export function Home() {
             >
               <small>{day.toLocaleDateString(undefined, { weekday: "short" })}</small>
               <strong>{day.getDate()}</strong>
-              <div className="home-week__dots">
-                {items.slice(0, 3).map((item) => (
-                  <i key={item.milestone.id} style={{ background: TYPE_COLOR[item.milestone.type] }} />
+              <div className="home-week__tasks">
+                {items.slice(0, 2).map((item) => (
+                  <span key={item.milestone.id}>
+                    <i style={{ background: TYPE_COLOR[item.milestone.type] }} />
+                    <em>{item.milestone.title}</em>
+                    <b>{item.milestone.minutes}m</b>
+                  </span>
                 ))}
               </div>
-              <span>{items.length ? `${items.length} planned` : isWorkDay ? "Free" : "Off"}</span>
+              <span className="home-week__status">{items.length > 2 ? `+${items.length - 2} more` : items.length ? `${items.reduce((sum, item) => sum + item.milestone.minutes, 0)} min planned` : isWorkDay ? `${available ?? ""}${available ? "h " : ""}available` : "Rest day"}</span>
             </button>
           );
         })}

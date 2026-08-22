@@ -43,6 +43,7 @@ export function Review() {
 
   const [goal, setGoal] = useState(suggested);
   const [days, setDays] = useState<string[]>(profile.days);
+  const [hoursByDay, setHoursByDay] = useState<Record<string, number>>(profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])));
 
   const requiredStates = view.states.filter((item) => item.milestone.required);
   const done = requiredStates.filter((item) => item.done).length;
@@ -62,11 +63,16 @@ export function Review() {
   ).size;
   const daysPlanned = Math.max(1, Math.round(profile.days.length * (status.dayOfCycle / 7)));
 
-  const canStart = goal.trim().length >= 4 && !exceedsOneCycle(goal) && days.length > 0;
+  const canStart = goal.trim().length >= 4 && !exceedsOneCycle(goal) && days.length > 0 && days.every((day) => (hoursByDay[day] ?? 0) > 0);
+
+  function toggleDay(day: string) {
+    setDays((current) => current.includes(day) ? current.filter((item) => item !== day) : [...current, day]);
+    setHoursByDay((current) => ({ ...current, [day]: current[day] || 1 }));
+  }
 
   function startNext() {
-    dispatch({ type: "startCycle", goal: goal.trim(), days });
-    navigate(paths.plan);
+    dispatch({ type: "startCycle", goal: goal.trim(), days, hoursByDay: Object.fromEntries(days.map((day) => [day, hoursByDay[day]])) });
+    navigate(paths.home);
   }
 
   return <div className="review">
@@ -158,12 +164,12 @@ export function Review() {
           <GoalFeedback quality={goalQuality(goal)} />
 
           <fieldset>
-            <legend>Days that usually work</legend>
+            <legend>Which days can you create?</legend>
             <div className="day-grid">
               {DAYS.map((day) => (
                 <button
                   type="button" key={day} className={days.includes(day) ? "selected" : ""}
-                  onClick={() => setDays(days.includes(day) ? days.filter((item) => item !== day) : [...days, day])}
+                  onClick={() => toggleDay(day)}
                 >
                   <span>{day[0]}</span><small>{day}</small>
                 </button>
@@ -171,6 +177,16 @@ export function Review() {
             </div>
           </fieldset>
           {days.length === 0 && <p className="goal-feedback warning">Pick at least one day.</p>}
+
+          {days.length > 0 && <fieldset>
+            <legend>Hours available on each creation day</legend>
+            <div className="availability-grid">
+              {DAYS.filter((day) => days.includes(day)).map((day) => <label key={day}>
+                <span>{day}</span><input type="number" min="0.5" max="16" step="0.5" value={hoursByDay[day] ?? 1} onChange={(event) => setHoursByDay((current) => ({ ...current, [day]: Number(event.target.value) }))}/><small>hours</small>
+              </label>)}
+            </div>
+            <small className="field-note"><strong>{days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)} hours total per week.</strong></small>
+          </fieldset>}
 
           <Button disabled={!canStart} onClick={startNext}>
             Start cycle {cycle.number + 1} <ArrowRight size={16} />

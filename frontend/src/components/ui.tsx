@@ -1,7 +1,7 @@
 import { LoaderCircle, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect } from "react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 import { CreatorBot } from "./CreatorBot";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -17,8 +17,8 @@ export function Button({ children, variant = "primary", loading = false, classNa
   );
 }
 
-export function Card({ children, className = "" }: {children: ReactNode; className?: string}) {
-  return <section className={`card ${className}`}>{children}</section>;
+export function Card({ children, className = "", ...props }: HTMLAttributes<HTMLElement> & { children: ReactNode }) {
+  return <section className={`card ${className}`} {...props}>{children}</section>;
 }
 
 export function PageHeader({ eyebrow, title, description, action }: {eyebrow?: string; title: string; description?: string; action?: ReactNode}) {

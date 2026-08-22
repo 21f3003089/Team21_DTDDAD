@@ -63,7 +63,7 @@ export function Plan() {
 
     <div className="plan-meta">
       <span><strong>{state.profile!.niche}</strong></span>
-      <span>{state.profile!.platform}</span>
+      <span>{(state.profile!.platforms ?? [state.profile!.platform]).join(" + ")}</span>
       <span>{state.profile!.hoursPerWeek}h / week</span>
       <span>{state.profile!.days.join(", ")}</span>
     </div>
@@ -103,7 +103,7 @@ export function Plan() {
       </Card>
     )}
 
-    <SectionTitle title="The four weeks" sub="Each week opens when the one before it is finished — not on a date." />
+    <SectionTitle title="The four weeks" sub="Preview every week now. Actions unlock in order so Today can keep one clear priority." />
 
     <div className="week-list">
       {cycle.weeks.map((week, index) => {
@@ -209,7 +209,7 @@ function MilestoneRow({ item, onOpen, onSchedule, workingDays }: {
 
       {picking && (
         <div className="milestone__picker">
-          <span>Put this on a day you said you are free:</span>
+          <span>Move this to one of your selected creation days:</span>
           <div>
             {options.map((date) => (
               <button key={date} onClick={() => { onSchedule(date); setPicking(false); }}>{formatDay(date)}</button>

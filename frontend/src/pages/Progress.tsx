@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Award, BookOpen, Check, Coins, Flame, LifeBuoy, Lightbulb, Mic,
+  Award, BookOpen, Check, Coins, Flame, Gift, LifeBuoy, Lightbulb, Mic,
   PenSquare, Rocket, ShieldCheck, Sparkles, Target, UserCheck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button, Card, EmptyState, Meter, PageHeader, SectionTitle } from "../components/ui";
 import {
-  badges, coinHistory, coins, COIN_RULES, nextBadge, streak, totalActions, weeklyActivity,
+  badges, coinHistory, coins, COIN_RULES, nextBadge, REWARD_CATALOG, streak, totalActions, weeklyActivity,
 } from "../store/rewards";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
@@ -45,6 +45,7 @@ export function Progress() {
 
   const [body, setBody] = useState("");
   const [prompt, setPrompt] = useState(PROMPTS[0]);
+  const [rewardMessage, setRewardMessage] = useState<string | null>(null);
 
   const activity = weeklyActivity(state);
   const peak = Math.max(1, ...activity.map((day) => day.count));
@@ -52,6 +53,15 @@ export function Progress() {
   const upcoming = nextBadge(state);
   const history = coinHistory(state);
   const currentWeek = view.next?.milestone.week ?? 4;
+  const balance = coins(state);
+  const redemptions = state.events.filter((event) => event.type === "reward_redeemed").reverse();
+
+  function redeem(reward: (typeof REWARD_CATALOG)[number]) {
+    if (balance < reward.cost) return;
+    dispatch({ type: "redeemReward", rewardId: reward.id, rewardName: `${reward.brand} ${reward.title}`, cost: reward.cost });
+    setRewardMessage(`${reward.brand} voucher redeemed — your code is ready below.`);
+    window.setTimeout(() => setRewardMessage(null), 3200);
+  }
 
   function writeReflection() {
     if (body.trim().length < 10) return;
@@ -73,6 +83,29 @@ export function Progress() {
       <Card><Award /><strong>{earned.length}</strong><span>badges earned</span></Card>
       <Card><Rocket /><strong>{view.published}</strong><span>{view.published === 1 ? "piece published" : "pieces published"}</span></Card>
     </div>
+
+    <Card className="rewards-market">
+      <div className="rewards-market__head">
+        <div><span className="card-kicker">Rewards store</span><h2>Spend your creator coins.</h2><p>Choose a reward and redeem it here. This frontend prototype generates a demo voucher code instantly.</p></div>
+        <div className="reward-balance"><Coins size={17} /><strong>{balance}</strong><span>available</span></div>
+      </div>
+      {rewardMessage && <p className="reward-success"><Check size={14} /> {rewardMessage}</p>}
+      <div className="reward-grid">
+        {REWARD_CATALOG.map((reward) => <article key={reward.id} className="reward-card">
+          <span className="reward-brand" style={{ background: reward.color }}>{reward.brand.slice(0, 1)}</span>
+          <small>{reward.category}</small>
+          <strong>{reward.brand}</strong>
+          <p>{reward.title}</p>
+          <button disabled={balance < reward.cost} onClick={() => redeem(reward)}>
+            <Gift size={14} /> {balance >= reward.cost ? `Redeem · ${reward.cost} coins` : `${reward.cost - balance} more coins`}
+          </button>
+        </article>)}
+      </div>
+      {redemptions.length > 0 && <div className="voucher-list">
+        <span className="card-kicker">Your vouchers</span>
+        {redemptions.map((event) => <div key={event.id}><span><Gift size={14} /><strong>{event.label.replace("Redeemed ", "")}</strong></span><code>{String(event.meta.code)}</code></div>)}
+      </div>}
+    </Card>
 
     <div className="progress-layout">
       <div className="progress-main">
@@ -166,7 +199,7 @@ export function Progress() {
         <Card className="coin-guide">
           <span className="card-kicker">Creator coins</span>
           <h2>How you earn them</h2>
-          <p>Coins reward actions you control. There is nothing here for views, and there never will be.</p>
+          <p>Coins reward actions you control. Spend them in the rewards store above on shopping, creator-tool, gaming, and everyday vouchers.</p>
           <div className="coin-rules">
             {COIN_RULES.map((rule) => {
               const Icon = RULE_ICON[rule.icon] ?? Sparkles;
@@ -186,7 +219,7 @@ export function Progress() {
           <h2>Coin history</h2>
           {history.length ? history.slice(0, 8).map((item, index) => (
             <div key={`${item.at}-${index}`} className="coin-row">
-              <span className="positive">+{item.amount}</span>
+              <span className={item.amount >= 0 ? "positive" : "negative"}>{item.amount >= 0 ? "+" : ""}{item.amount}</span>
               <div>
                 <strong>{item.label}</strong>
                 <small>{new Date(item.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>

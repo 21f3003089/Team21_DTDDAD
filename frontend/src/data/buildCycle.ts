@@ -1,6 +1,7 @@
 import { PLATFORM_FORMAT_ONE, themeById } from "./themes";
 import { newId } from "./ids";
 import type { Cycle, CycleWeek, Milestone, MilestoneType, Profile } from "../types";
+import { addDays, isoDate, WEEKDAY_INDEX } from "../calendar";
 
 /**
  * Building the four weeks.
@@ -177,6 +178,37 @@ const WEEK_PLANS: { spec: Spec[]; week: CycleWeek }[] = [
 
 export const CYCLE_DAYS = 28;
 
+export function scheduleMilestones(milestones: Milestone[], profile: Profile, startedAt: Date): Milestone[] {
+  const wanted = new Set(profile.days.map((day) => WEEKDAY_INDEX[day]));
+  const queues = new Map<number, Milestone[]>();
+  milestones.filter((milestone) => !milestone.scheduledFor)
+    .forEach((milestone) => queues.set(milestone.week, [...(queues.get(milestone.week) ?? []), milestone]));
+
+  for (let offset = 0; offset < CYCLE_DAYS; offset += 1) {
+    const date = addDays(startedAt, offset);
+    if (!wanted.has(date.getDay())) continue;
+    const week = Math.min(4, Math.floor(offset / 7) + 1);
+    const queue = queues.get(week) ?? [];
+    const weekday = date.toLocaleDateString("en-GB", { weekday: "short" });
+    let capacity = Math.max(30, Math.round((profile.hoursByDay?.[weekday] ?? profile.hoursPerWeek / Math.max(1, profile.days.length)) * 60));
+    while (queue.length && capacity > 0) {
+      const milestone = queue.shift()!;
+      milestone.scheduledFor = isoDate(date);
+      capacity -= milestone.minutes;
+    }
+  }
+
+  // If a week had fewer selected creation days than tasks, keep the work in
+  // that week by placing the remainder on its final selected day.
+  for (const [week, queue] of queues) {
+    if (!queue.length) continue;
+    let fallback = addDays(startedAt, week * 7 - 1);
+    for (let back = 0; back < 7 && !wanted.has(fallback.getDay()); back += 1) fallback = addDays(fallback, -1);
+    queue.forEach((milestone) => { milestone.scheduledFor = isoDate(fallback); });
+  }
+  return milestones;
+}
+
 function contextFor(profile: Profile): Context {
   const theme = themeById(profile.theme);
   return {
@@ -187,7 +219,7 @@ function contextFor(profile: Profile): Context {
     win: theme.vocabulary.win,
     format: PLATFORM_FORMAT_ONE[profile.platform],
     formatPlural: profile.platform === "YouTube" ? "videos" : "carousels",
-    platform: profile.platform,
+    platform: (profile.platforms?.length ? profile.platforms : [profile.platform]).join(" + "),
   };
 }
 
@@ -214,6 +246,8 @@ export function buildCycle(profile: Profile, number = 1, startedAt = new Date())
         });
       });
   });
+
+  scheduleMilestones(milestones, profile, startedAt);
 
   const ends = new Date(startedAt.getTime() + CYCLE_DAYS * 86400000);
   return {

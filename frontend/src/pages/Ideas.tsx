@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight, CheckCircle2, Clock3, ImagePlus, Lightbulb, Plus, RefreshCw,
@@ -36,6 +36,7 @@ export function Ideas() {
   const [openIdea, setOpenIdea] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const openAfterCapture = useRef(false);
 
   const substance = substanceOf(text, Boolean(image));
   const canSave = substance >= SUBSTANCE_FLOOR;
@@ -47,6 +48,13 @@ export function Ideas() {
   const made = state.ideas.filter((idea) => idea.status === "published");
   const parked = state.ideas.filter((idea) => idea.status === "parked");
 
+  useEffect(() => {
+    if (!openAfterCapture.current || !waiting[0]) return;
+    openAfterCapture.current = false;
+    setOpenIdea(waiting[0].id);
+    window.setTimeout(() => document.getElementById(`idea-${waiting[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+  }, [waiting]);
+
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2600);
@@ -55,6 +63,7 @@ export function Ideas() {
   function capture() {
     if (!canSave) return;
     dispatch({ type: "captureIdea", text: text.trim(), image });
+    openAfterCapture.current = true;
     setText("");
     setImage(null);
     flash("Saved to your Vault");
@@ -76,10 +85,14 @@ export function Ideas() {
   return <>
     {toast && <Toast message={toast} />}
 
+    <div className="create-journey" aria-label="Create flow">
+      <span className="active"><i>1</i><strong>Capture</strong></span><b/><span><i>2</i><strong>Choose angle</strong></span><b/><span><i>3</i><strong>Draft</strong></span><b/><span><i>4</i><strong>Check</strong></span><b/><span><i>5</i><strong>Publish</strong></span>
+    </div>
+
     <PageHeader
-      eyebrow="Idea Vault"
-      title="Ideas that still sound like you."
-      description="Capture the thing you already said out loud once. The Vault keeps it until you are ready to make it."
+      eyebrow="Create · Step 1 of 5"
+      title="Start with the thought. Leave with a published piece."
+      description="Capture one observation below. Its angles open automatically, then the same Create flow carries it through drafting, checking, and publishing."
       action={
         <Button variant="ghost" onClick={() => { setShowPulse(!showPulse); setPulseSeed(pulseSeed + 1); }}>
           <TrendingUp size={16} /> {showPulse ? "Hide" : "Show"} opportunities
@@ -94,7 +107,7 @@ export function Ideas() {
             <span><Plus size={18} /></span>
             <div>
               <strong>Capture a thought</strong>
-              <small>Write it, or add the visual that sparked it.</small>
+              <small>Save the raw observation here—not the finished script. You will choose an angle and draft it next.</small>
             </div>
           </div>
 
@@ -252,7 +265,7 @@ function IdeaCard({ idea, open, onToggle, onChoose, onPark }: {
   const making = idea.status === "in-production";
 
   return (
-    <Card className={`idea-card ${made ? "idea-card--made" : ""} ${making ? "idea-card--making" : ""}`}>
+    <Card id={`idea-${idea.id}`} className={`idea-card ${made ? "idea-card--made" : ""} ${making ? "idea-card--making" : ""}`}>
       {idea.image && <img className="idea-card__image" src={idea.image} alt="" />}
       <div className="idea-card__meta">
         <span className="card-kicker">{idea.source === "pulse" ? "From Pulse" : idea.kind}</span>
@@ -274,6 +287,7 @@ function IdeaCard({ idea, open, onToggle, onChoose, onPark }: {
 
         {open && (
           <div className="angle-list">
+            <p className="angle-help"><strong>An angle is the specific way you tell the idea.</strong> Pick the version you would stop scrolling for. The time shown is an estimated total to draft and prepare it.</p>
             {idea.angles.map((angle, index) => (
               <button key={angle.title} className="angle" onClick={() => onChoose(index)}>
                 <div className="angle__head">

@@ -1,6 +1,6 @@
 import {
-  BarChart3, CalendarRange, Flame, Home, Lightbulb, Mic, PenSquare,
-  Settings2, Sparkles, Trophy,
+  BarChart3, CalendarRange, Flame, Home, Mic, PenSquare,
+  Settings2, Trophy,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
@@ -20,8 +20,7 @@ import { useMemo } from "react";
 const NAV: Array<[string, string, LucideIcon]> = [
   [paths.home, "Today", Home],
   [paths.plan, "The plan", CalendarRange],
-  [paths.ideas, "Ideas", Lightbulb],
-  [paths.studio, "Studio", PenSquare],
+  [paths.ideas, "Create", PenSquare],
   [paths.practice, "Practice", Mic],
   [paths.progress, "Progress", BarChart3],
 ];
@@ -41,10 +40,10 @@ export function AppShell({ pathname }: { pathname: string }) {
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-creator-theme={state.profile?.theme ?? "other"}>
       <aside className="sidebar">
         <button className="brand" onClick={() => navigate(paths.home)}>
-          <span className="brand__mark"><Sparkles size={20} /></span>
+          <span className="brand__mark"><img src="/creator-compass-logo.svg" alt="" /></span>
           <span><strong>Creator Compass</strong><small>Create with clarity</small></span>
         </button>
 
@@ -52,7 +51,7 @@ export function AppShell({ pathname }: { pathname: string }) {
           {NAV.map(([path, label, Icon]) => {
             const badge = badgeFor[path];
             return (
-              <NavLink key={path} to={path} className={linkClass}>
+              <NavLink key={path} to={path} className={({ isActive }) => isActive || (path === paths.ideas && pathname.startsWith(paths.studio)) ? "active" : ""}>
                 <Icon size={19} /><span>{label}</span>
                 {badge && badge !== "0" && <em className="nav-badge">{badge}</em>}
               </NavLink>
@@ -81,7 +80,7 @@ export function AppShell({ pathname }: { pathname: string }) {
 
       <div className="app-main">
         <header className="mobile-header">
-          <div className="brand__mark"><Sparkles size={18} /></div>
+          <div className="brand__mark"><img src="/creator-compass-logo.svg" alt="" /></div>
           <strong>Creator Compass</strong>
           <span className="mobile-streak"><Flame size={14} /> {view.streak}</span>
         </header>
@@ -94,7 +93,7 @@ export function AppShell({ pathname }: { pathname: string }) {
 
         <nav className="mobile-nav">
           {NAV.map(([path, label, Icon]) => (
-            <NavLink key={path} to={path} className={linkClass}>
+            <NavLink key={path} to={path} className={({ isActive }) => isActive || (path === paths.ideas && pathname.startsWith(paths.studio)) ? "active" : ""}>
               <Icon size={18} /><span>{label}</span>
             </NavLink>
           ))}

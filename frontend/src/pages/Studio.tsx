@@ -25,6 +25,12 @@ import type { CheckDimension, Piece } from "../types";
 
 const STAGES = ["Draft", "Check", "Publish"] as const;
 type Stage = (typeof STAGES)[number];
+function resumeStage(piece: Piece | null | undefined): Stage {
+  if (!piece) return "Draft";
+  if (piece.check) return "Publish";
+  if (piece.draft.trim().split(/\s+/).filter(Boolean).length >= 40) return "Check";
+  return "Draft";
+}
 
 export function Studio() {
   const navigate = useNavigate();
@@ -34,14 +40,14 @@ export function Studio() {
   const sourceIdea = state.ideas.find((idea) => idea.pieceId === piece?.id) ?? null;
 
   const [draft, setDraft] = useState(piece?.draft ?? "");
-  const [stage, setStage] = useState<Stage>("Draft");
+  const [stage, setStage] = useState<Stage>(() => resumeStage(piece));
   const [confirming, setConfirming] = useState(false);
   const [link, setLink] = useState("");
   const [fetching, setFetching] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Switching pieces (publishing one, starting the next) must load the new text.
-  useEffect(() => { setDraft(piece?.draft ?? ""); }, [piece?.id]);
+  useEffect(() => { setDraft(piece?.draft ?? ""); setStage(resumeStage(piece)); }, [piece?.id]);
 
   // Autosave, debounced. The check is cleared by the reducer on every edit,
   // because a score that describes an older draft is worse than no score.
@@ -84,7 +90,7 @@ export function Studio() {
       title={piece.title}
       description={`“${piece.hook}”`}
       action={
-        <div className="create-actions"><Button variant="ghost" onClick={() => navigate(paths.ideas)}>Back to ideas</Button><Button variant="ghost" onClick={() => navigate(paths.practice)}><Mic size={16} /> Rehearse it</Button></div>
+        <div className="create-actions"><Button variant="ghost" onClick={() => navigate(`${paths.ideas}?vault=1`)}>All ideas</Button><Button variant="ghost" onClick={() => navigate(paths.practice)}><Mic size={16} /> Rehearse it</Button></div>
       }
     />
 

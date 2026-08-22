@@ -211,6 +211,10 @@ export function scheduleMilestones(milestones: Milestone[], profile: Profile, st
 
 function contextFor(profile: Profile): Context {
   const theme = themeById(profile.theme);
+  const destinations = profile.platforms?.length ? profile.platforms : [profile.platform];
+  const platformLabel = profile.platformStrategy === "Adapt for both" && destinations.length > 1
+    ? `${destinations.join(" + ")} with a tailored version for each`
+    : `${profile.platform} first${destinations.length > 1 ? `, then adapt for ${destinations.find((item) => item !== profile.platform)}` : ""}`;
   return {
     niche: profile.niche,
     subject: theme.vocabulary.subject,
@@ -219,7 +223,7 @@ function contextFor(profile: Profile): Context {
     win: theme.vocabulary.win,
     format: PLATFORM_FORMAT_ONE[profile.platform],
     formatPlural: profile.platform === "YouTube" ? "videos" : "carousels",
-    platform: (profile.platforms?.length ? profile.platforms : [profile.platform]).join(" + "),
+    platform: platformLabel,
   };
 }
 

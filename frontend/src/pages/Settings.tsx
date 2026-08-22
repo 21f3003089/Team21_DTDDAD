@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowLeft, Check, Instagram, Leaf, RefreshCw, Repeat,
+  AlertCircle, ArrowLeft, CalendarDays, Check, Instagram, Leaf, RefreshCw, Repeat,
   RotateCcw, Save, Sparkles, Trash2, Youtube,
 } from "lucide-react";
 import { Button, Card, Modal, PageHeader, Toast } from "../components/ui";
@@ -10,7 +10,7 @@ import { GoalFeedback, goalQuality, exceedsOneCycle } from "./Onboarding";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
 import { paths } from "../routes";
-import type { Platform, Profile } from "../types";
+import type { Platform, PlatformStrategy, Profile } from "../types";
 
 /**
  * Everything onboarding asked, editable — and honest about consequences.
@@ -33,10 +33,12 @@ export function Settings() {
   const [form, setForm] = useState<Profile>({
     ...profile,
     platforms: profile.platforms?.length ? profile.platforms : [profile.platform],
+    platformStrategy: profile.platformStrategy ?? `${profile.platform}-first`,
     hoursByDay: profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])),
   });
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDirection, setConfirmDirection] = useState(false);
+  const [confirmSchedule, setConfirmSchedule] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const niche = composeNiche(form.theme, form.nicheDetail);
@@ -44,18 +46,22 @@ export function Settings() {
   const directionChanged = form.theme !== profile.theme
     || form.nicheDetail !== profile.nicheDetail
     || form.platform !== profile.platform
-    || JSON.stringify(form.platforms) !== JSON.stringify(profile.platforms ?? [profile.platform]);
+    || JSON.stringify(form.platforms) !== JSON.stringify(profile.platforms ?? [profile.platform])
+    || form.platformStrategy !== (profile.platformStrategy ?? `${profile.platform}-first`);
+  const scheduleChanged = JSON.stringify(form.days) !== JSON.stringify(profile.days)
+    || JSON.stringify(form.hoursByDay) !== JSON.stringify(profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])));
   const goalChanged = form.goal !== profile.goal;
   const normalizedProfile = {
     ...profile,
     platforms: profile.platforms ?? [profile.platform],
+    platformStrategy: profile.platformStrategy ?? `${profile.platform}-first`,
     hoursByDay: profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])),
   };
   const dirty = JSON.stringify({ ...form, niche }) !== JSON.stringify(normalizedProfile);
 
   const themeAnswered = form.theme !== OTHER_THEME || form.nicheDetail.trim().length >= 2;
   const canSave = dirty && themeAnswered && form.days.length > 0 && form.days.every((day) => (form.hoursByDay?.[day] ?? 0) > 0)
-    && form.goal.trim().length >= 4 && !exceedsOneCycle(form.goal);
+    && form.goal.trim().length >= 4 && !exceedsOneCycle(form.goal) && goalQuality(form.goal) === "measurable";
 
   function set<K extends keyof Profile>(key: K, value: Profile[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -70,7 +76,9 @@ export function Settings() {
     const current = form.platforms ?? [form.platform];
     const next = current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform];
     if (!next.length) return;
-    setForm((value) => ({ ...value, platforms: next, platform: next[0] }));
+    const strategy: PlatformStrategy = next.length === 1 ? `${next[0]}-first` : (form.platformStrategy ?? "Adapt for both");
+    const primary: Platform = strategy === "YouTube-first" ? "YouTube" : strategy === "Instagram-first" ? "Instagram" : next[0];
+    setForm((value) => ({ ...value, platforms: next, platform: primary, platformStrategy: strategy }));
   }
 
   function toggleDay(day: string) {
@@ -87,15 +95,23 @@ export function Settings() {
 
   function save() {
     if (directionChanged) { setConfirmDirection(true); return; }
+    if (scheduleChanged) { setConfirmSchedule(true); return; }
     dispatch({ type: "updateProfile", patch: { ...form, niche } });
     flash(goalChanged ? "Saved — your goal is updated" : "Saved");
+  }
+
+  function saveSchedule(rebuild: boolean) {
+    dispatch({ type: "updateProfile", patch: { ...form, niche } });
+    if (rebuild) dispatch({ type: "rebuildSchedule" });
+    setConfirmSchedule(false);
+    flash(rebuild ? "Availability saved and remaining work rebuilt" : "Availability saved; existing dates kept");
   }
 
   function saveAndRebuild() {
     dispatch({ type: "updateProfile", patch: { ...form, niche } });
     dispatch({ type: "startCycle", goal: form.goal, days: form.days });
     setConfirmDirection(false);
-    navigate(paths.plan);
+    navigate(paths.home);
   }
 
   return <>
@@ -163,13 +179,19 @@ export function Settings() {
             ))}
           </div>
         </fieldset>
+        {(form.platforms ?? [form.platform]).length === 2 && <fieldset className="strategy-field">
+          <legend>Cross-platform approach</legend>
+          <div className="strategy-options">
+            {(["Adapt for both", "Instagram-first", "YouTube-first"] as PlatformStrategy[]).map((strategy) => <button type="button" key={strategy} className={form.platformStrategy === strategy ? "selected" : ""} onClick={() => setForm((current) => ({ ...current, platformStrategy: strategy, platform: strategy === "YouTube-first" ? "YouTube" : "Instagram" }))}><strong>{strategy}</strong><small>{strategy === "Adapt for both" ? "Tailor one core idea into both" : `Build for ${strategy.split("-")[0]} first`}</small></button>)}
+          </div>
+        </fieldset>}
       </Card>
 
       <Card className="settings-card">
         <span className="card-kicker">Your week</span>
         <p className="settings-hint">
-          Suggestions only ever land on days you pick. Changes apply from now on — nothing already
-          planned moves.
+          Suggestions only land on days you pick. If this changes, you can rebuild the unfinished
+          schedule or keep its existing dates.
         </p>
 
         <fieldset>
@@ -285,6 +307,15 @@ export function Settings() {
         </div>
       </Modal>
     )}
+
+    {confirmSchedule && <Modal title="Apply your new availability" onClose={() => setConfirmSchedule(false)}>
+      <p className="modal-lead">Your creation days or hours changed. Completed work stays exactly where it is. What should happen to the remaining tasks?</p>
+      <div className="schedule-choice">
+        <button onClick={() => saveSchedule(true)}><RefreshCw size={17}/><span><strong>Rebuild remaining schedule</strong><small>Redistribute unfinished work using the new days and hours.</small></span></button>
+        <button onClick={() => saveSchedule(false)}><CalendarDays size={17}/><span><strong>Keep existing dates</strong><small>Use the new availability only as capacity guidance.</small></span></button>
+      </div>
+      <div className="modal-actions"><Button variant="ghost" onClick={() => setConfirmSchedule(false)}>Cancel</Button></div>
+    </Modal>}
 
     {confirmReset && (
       <Modal title="Reset everything?" onClose={() => setConfirmReset(false)}>

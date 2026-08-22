@@ -16,6 +16,7 @@
 
 export type ThemeId = string;
 export type Platform = "Instagram" | "YouTube";
+export type PlatformStrategy = "Instagram-first" | "YouTube-first" | "Adapt for both";
 
 export interface Theme {
   id: ThemeId;
@@ -37,6 +38,7 @@ export interface Profile {
   platform: Platform;
   /** All publishing destinations. `platform` remains the primary plan format. */
   platforms?: Platform[];
+  platformStrategy?: PlatformStrategy;
   goal: string;
   hoursPerWeek: number;
   /** Optional per-creation-day availability, in hours. */

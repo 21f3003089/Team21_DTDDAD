@@ -4,7 +4,7 @@ import {
   ArrowRight, Award, CheckCircle2, Coins, Flame, Lightbulb, Mic,
   Rocket, Settings2, ShieldCheck, Trophy,
 } from "lucide-react";
-import { Button, Card, PageHeader } from "../components/ui";
+import { Button, Card, Modal, PageHeader } from "../components/ui";
 import { GoalFeedback, goalQuality, exceedsOneCycle } from "./Onboarding";
 import { badges, coins, streak } from "../store/rewards";
 import { useCompass } from "../store/store";
@@ -44,6 +44,7 @@ export function Review() {
   const [goal, setGoal] = useState(suggested);
   const [days, setDays] = useState<string[]>(profile.days);
   const [hoursByDay, setHoursByDay] = useState<Record<string, number>>(profile.hoursByDay ?? Object.fromEntries(profile.days.map((day) => [day, Math.max(.5, profile.hoursPerWeek / profile.days.length)])));
+  const [confirmNext, setConfirmNext] = useState(false);
 
   const requiredStates = view.states.filter((item) => item.milestone.required);
   const done = requiredStates.filter((item) => item.done).length;
@@ -71,6 +72,10 @@ export function Review() {
   }
 
   function startNext() {
+    setConfirmNext(true);
+  }
+
+  function confirmStart() {
     dispatch({ type: "startCycle", goal: goal.trim(), days, hoursByDay: Object.fromEntries(days.map((day) => [day, hoursByDay[day]])) });
     navigate(paths.home);
   }
@@ -189,7 +194,7 @@ export function Review() {
           </fieldset>}
 
           <Button disabled={!canStart} onClick={startNext}>
-            Start cycle {cycle.number + 1} <ArrowRight size={16} />
+            Preview cycle {cycle.number + 1} <ArrowRight size={16} />
           </Button>
 
           <button className="review-change" onClick={() => navigate(paths.settings)}>
@@ -210,6 +215,16 @@ export function Review() {
         </Card>
       </aside>
     </div>
+    {confirmNext && <Modal title={`Ready to build cycle ${cycle.number + 1}?`} onClose={() => setConfirmNext(false)}>
+      <p className="modal-lead">Confirm the inputs Creator Compass will use. The generated plan opens on Today with one clear next action.</p>
+      <div className="cycle-preview-summary">
+        <div><span>Goal</span><strong>{goal}</strong></div>
+        <div><span>Platforms</span><strong>{(profile.platforms ?? [profile.platform]).join(" + ")} · {profile.platformStrategy ?? `${profile.platform}-first`}</strong></div>
+        <div><span>Creation week</span><strong>{days.map((day) => `${day} ${hoursByDay[day]}h`).join(" · ")}</strong></div>
+        <div><span>Total capacity</span><strong>{days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)} hours per week</strong></div>
+      </div>
+      <div className="modal-actions"><Button variant="ghost" onClick={() => setConfirmNext(false)}>Keep editing</Button><Button onClick={confirmStart}>Build it and open Today <ArrowRight size={15}/></Button></div>
+    </Modal>}
   </div>;
 }
 

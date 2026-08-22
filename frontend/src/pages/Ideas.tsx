@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, CheckCircle2, Clock3, ImagePlus, Lightbulb, Plus, RefreshCw,
   RotateCcw, Sparkles, TrendingUp, X,
@@ -25,6 +25,7 @@ import type { Idea } from "../types";
  */
 export function Ideas() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { state, dispatch } = useCompass();
   const view = useMemo(() => snapshot(state), [state]);
 
@@ -47,6 +48,14 @@ export function Ideas() {
   const making = state.ideas.filter((idea) => idea.status === "in-production");
   const made = state.ideas.filter((idea) => idea.status === "published");
   const parked = state.ideas.filter((idea) => idea.status === "parked");
+
+  useEffect(() => {
+    const active = state.pieces.find((piece) => !piece.publishedAt);
+    if (active && searchParams.get("vault") !== "1") { navigate(paths.studio, { replace: true }); return; }
+    const requested = searchParams.get("idea");
+    if (requested && waiting.some((idea) => idea.id === requested)) setOpenIdea(requested);
+    else if (!active && view.next?.milestone.type === "develop" && waiting[0]) setOpenIdea(waiting[0].id);
+  }, [state.pieces, searchParams, navigate, waiting, view.next?.milestone.type]);
 
   useEffect(() => {
     if (!openAfterCapture.current || !waiting[0]) return;
@@ -94,7 +103,7 @@ export function Ideas() {
       title="Start with the thought. Leave with a published piece."
       description="Capture one observation below. Its angles open automatically, then the same Create flow carries it through drafting, checking, and publishing."
       action={
-        <Button variant="ghost" onClick={() => { setShowPulse(!showPulse); setPulseSeed(pulseSeed + 1); }}>
+          <Button variant="ghost" onClick={() => { setShowPulse(!showPulse); setPulseSeed(pulseSeed + 1); }}>
           <TrendingUp size={16} /> {showPulse ? "Hide" : "Show"} opportunities
         </Button>
       }
@@ -145,7 +154,7 @@ export function Ideas() {
               <div className="substance__track"><i style={{ width: `${substance}%` }} className={canSave ? "ok" : ""} /></div>
               <small>{substanceHint(substance)}</small>
             </div>
-            <Button disabled={!canSave} onClick={capture}>Save to Vault</Button>
+            <Button disabled={!canSave} onClick={capture}>Save and show angles</Button>
           </div>
         </Card>
 

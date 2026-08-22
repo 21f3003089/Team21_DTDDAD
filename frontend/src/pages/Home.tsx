@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Sparkles,
+  AlertTriangle, ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Settings2, Sparkles,
 } from "lucide-react";
 import { Button, Card, EmptyState, Meter, PageHeader } from "../components/ui";
 import { SCORE_LABELS } from "../data/practice";
@@ -10,6 +10,7 @@ import { useCompass } from "../store/store";
 import { scheduledOn, snapshot } from "../store/selectors";
 import { paths } from "../routes";
 import type { PracticeTake } from "../types";
+import type { MilestoneState } from "../store/completion";
 
 /**
  * Today.
@@ -31,6 +32,9 @@ export function Home() {
   const requiredTotal = view.states.filter((item) => item.milestone.required).length;
   const requiredDone = view.states.filter((item) => item.milestone.required && item.done).length;
   const name = state.profile?.displayName ?? "there";
+  const nextRoute = view.next ? routeForNext(view.next, state) : paths.plan;
+  const nextReason = view.next ? reasonForNext(view.next, state) : "Your plan is ready when you are.";
+  const overloaded = view.capacity.filter((day) => day.overloaded);
 
   return <div className="home">
     <PageHeader
@@ -68,7 +72,8 @@ export function Home() {
           <span className="card-kicker">Today · {view.next.milestone.minutes} minutes</span>
           <h2>{view.next.milestone.title}</h2>
           <p>{view.next.milestone.detail}</p>
-          <Button variant="light" onClick={() => navigate(view.next!.route)}>
+          <p className="home-hero__why"><Sparkles size={14}/><span><strong>Why this is next</strong>{nextReason}</span></p>
+          <Button variant="light" onClick={() => navigate(nextRoute)}>
             {view.next.actionLabel} <ArrowRight size={16} />
           </Button>
         </div>
@@ -82,6 +87,10 @@ export function Home() {
         </div>
       </section>
     )}
+
+    {overloaded.length > 0 && <section className="capacity-alert">
+      <AlertTriangle size={19}/><div><strong>{overloaded.length} creation day{overloaded.length === 1 ? " is" : "s are"} over capacity</strong><p>{overloaded.map((day) => `${day.weekday}: ${day.plannedMinutes} planned / ${day.availableMinutes} available`).join(" · ")}</p></div><div><Button variant="secondary" onClick={() => dispatch({ type: "unscheduleOptional" })}>Move optional work out</Button><Button variant="ghost" onClick={() => navigate(paths.settings)}><Settings2 size={14}/> Adjust availability</Button></div>
+    </section>}
 
     <section className="home-week">
       <div className="home-week__head">
@@ -97,10 +106,11 @@ export function Home() {
           );
           const weekday = day.toLocaleDateString("en-GB", { weekday: "short" });
           const available = state.profile!.hoursByDay?.[weekday];
+          const capacity = view.capacity.find((entry) => entry.date === iso);
           return (
             <button
               key={iso}
-              className={`${sameDay(day, today) ? "today" : ""} ${isWorkDay ? "workday" : ""}`}
+              className={`${sameDay(day, today) ? "today" : ""} ${isWorkDay ? "workday" : ""} ${capacity?.overloaded ? "overloaded" : ""}`}
               onClick={() => navigate(paths.plan)}
             >
               <small>{day.toLocaleDateString(undefined, { weekday: "short" })}</small>
@@ -114,7 +124,7 @@ export function Home() {
                   </span>
                 ))}
               </div>
-              <span className="home-week__status">{items.length > 2 ? `+${items.length - 2} more` : items.length ? `${items.reduce((sum, item) => sum + item.milestone.minutes, 0)} min planned` : isWorkDay ? `${available ?? ""}${available ? "h " : ""}available` : "Rest day"}</span>
+              <span className="home-week__status">{items.length > 2 ? `+${items.length - 2} more · ` : ""}{capacity ? `${capacity.plannedMinutes}m / ${capacity.availableMinutes}m${capacity.overloaded ? " · overloaded" : ` · ${capacity.remainingMinutes}m open`}` : isWorkDay ? `${available ?? ""}${available ? "h " : ""}available` : "Rest day"}</span>
             </button>
           );
         })}
@@ -268,4 +278,24 @@ function greeting() {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";
+}
+
+function routeForNext(next: MilestoneState, state: ReturnType<typeof useCompass>["state"]) {
+  if (next.milestone.type === "develop") {
+    const idea = state.ideas.find((item) => item.status === "captured");
+    return idea ? `${paths.ideas}?idea=${idea.id}` : paths.ideas;
+  }
+  return next.route;
+}
+
+function reasonForNext(next: MilestoneState, state: ReturnType<typeof useCompass>["state"]) {
+  const type = next.milestone.type;
+  if (type === "capture") return "Your cycle needs one real observation before it can suggest a direction.";
+  if (type === "develop") return `You have ${state.ideas.filter((idea) => idea.status === "captured").length} captured idea${state.ideas.filter((idea) => idea.status === "captured").length === 1 ? "" : "s"}. Choosing one angle unlocks drafting.`;
+  if (type === "draft") return "Your angle is chosen. Writing the actual script or caption is the next evidence your plan needs.";
+  if (type === "review") return "Your draft has enough context. A check now catches the obvious before publishing.";
+  if (type === "publish") return "The draft is checked, so publishing is the only remaining step for this piece.";
+  if (type === "practice") return "A private take fits here before the next real recording.";
+  if (type === "reflect") return "The work is done; capturing what changed makes the next cycle smarter.";
+  return "This is the earliest unfinished action in your four-week plan.";
 }

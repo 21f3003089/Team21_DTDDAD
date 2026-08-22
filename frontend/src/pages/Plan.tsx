@@ -64,6 +64,7 @@ export function Plan() {
     <div className="plan-meta">
       <span><strong>{state.profile!.niche}</strong></span>
       <span>{(state.profile!.platforms ?? [state.profile!.platform]).join(" + ")}</span>
+      <span>{state.profile!.platformStrategy ?? `${state.profile!.platform}-first`}</span>
       <span>{state.profile!.hoursPerWeek}h / week</span>
       <span>{state.profile!.days.join(", ")}</span>
     </div>
@@ -204,7 +205,7 @@ function MilestoneRow({ item, onOpen, onSchedule, workingDays }: {
             )}
           </>
         )}
-        {item.locked && <span className="milestone__lockedNote">Finish the week above</span>}
+        {item.locked && <span className="milestone__lockedNote">Preview only · Today keeps the current priority clear</span>}
       </div>
 
       {picking && (

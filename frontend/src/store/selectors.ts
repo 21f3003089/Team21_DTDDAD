@@ -81,6 +81,22 @@ export interface Snapshot {
   weeks: ReturnType<typeof weekProgress>[];
   published: number;
   currentWeek: number;
+  capacity: ReturnType<typeof scheduleCapacity>;
+}
+
+export function scheduleCapacity(state: CompassState, states: MilestoneState[]) {
+  if (!state.profile) return [];
+  const byDate = new Map<string, MilestoneState[]>();
+  states.filter((item) => !item.done && item.milestone.scheduledFor).forEach((item) => {
+    const date = item.milestone.scheduledFor!;
+    byDate.set(date, [...(byDate.get(date) ?? []), item]);
+  });
+  return [...byDate.entries()].map(([date, items]) => {
+    const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
+    const availableMinutes = Math.round((state.profile!.hoursByDay?.[weekday] ?? state.profile!.hoursPerWeek / Math.max(1, state.profile!.days.length)) * 60);
+    const plannedMinutes = items.reduce((sum, item) => sum + item.milestone.minutes, 0);
+    return { date, weekday, items, availableMinutes, plannedMinutes, remainingMinutes: availableMinutes - plannedMinutes, overloaded: plannedMinutes > availableMinutes };
+  }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** One call, everything a screen needs. Memoise at the call site. */
@@ -101,5 +117,6 @@ export function snapshot(state: CompassState): Snapshot {
     weeks,
     published: state.pieces.filter((piece) => piece.publishedAt).length,
     currentWeek: next?.milestone.week ?? state.cycle?.weeks.length ?? 1,
+    capacity: scheduleCapacity(state, states),
   };
 }

@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Instagram, Leaf,
-  Repeat, Sparkles, Youtube,
+  AlertCircle, ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3, Instagram, Leaf,
+  Repeat, Sparkles, Target, Youtube,
 } from "lucide-react";
 import { Button } from "../components/ui";
 import { composeNiche, NICHE_DETAIL_LIMIT, OTHER_THEME, starterGoals, THEMES } from "../data/themes";
 import { useCompass } from "../store/store";
 import { paths } from "../routes";
-import type { Platform, Profile } from "../types";
+import type { Platform, PlatformStrategy, Profile } from "../types";
 
 /**
  * Onboarding: four questions, then a plan.
@@ -73,6 +73,7 @@ export function Onboarding() {
   const [nicheDetail, setNicheDetail] = useState("");
   const [level, setLevel] = useState<Profile["level"] | "">("");
   const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [platformStrategy, setPlatformStrategy] = useState<PlatformStrategy>("Adapt for both");
   const [days, setDays] = useState<string[]>(["Tue", "Thu", "Sat"]);
   const [hoursByDay, setHoursByDay] = useState<Record<string, number>>({ Tue: 1, Thu: 1, Sat: 1 });
   const [confidence, setConfidence] = useState<Profile["confidence"]>("Nervous, but ready");
@@ -82,16 +83,18 @@ export function Onboarding() {
   const niche = composeNiche(theme, nicheDetail);
   const quality = goalQuality(goal);
 
+  const primaryPlatform: Platform | undefined = platformStrategy === "YouTube-first" ? "YouTube" : platformStrategy === "Instagram-first" ? "Instagram" : platforms[0];
   const suggestions = useMemo(
-    () => (theme && platforms[0] ? starterGoals(theme, platforms[0]) : []),
-    [theme, platforms],
+    () => (theme && primaryPlatform ? starterGoals(theme, primaryPlatform) : []),
+    [theme, primaryPlatform],
   );
 
   const stepValid = [
     displayName.trim().length >= 2,
-    Boolean(theme) && (theme !== OTHER_THEME || nicheDetail.trim().length >= 2) && Boolean(level) && platforms.length > 0,
+    Boolean(theme) && (theme !== OTHER_THEME || nicheDetail.trim().length >= 2) && Boolean(level) && platforms.length > 0
+      && (platforms.length === 1 || (platformStrategy === "Adapt for both" || platforms.includes(platformStrategy === "Instagram-first" ? "Instagram" : "YouTube"))),
     days.length > 0 && days.every((day) => (hoursByDay[day] ?? 0) > 0),
-    goal.trim().length >= 4 && !exceedsOneCycle(goal),
+    goal.trim().length >= 4 && !exceedsOneCycle(goal) && quality === "measurable",
   ];
 
   function toggleDay(day: string) {
@@ -112,7 +115,7 @@ export function Onboarding() {
     const profile: Profile = {
       theme, nicheDetail: nicheDetail.trim(), niche,
       level: level as Profile["level"],
-      platform: platforms[0], platforms,
+      platform: primaryPlatform!, platforms, platformStrategy: platforms.length > 1 ? platformStrategy : `${platforms[0]}-first` as PlatformStrategy,
       goal: goal.trim(),
       hoursPerWeek: days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0),
       hoursByDay, days, confidence,
@@ -126,12 +129,20 @@ export function Onboarding() {
   return (
     <div className="onboarding-layout">
       <aside className="onboarding-aside">
+        <div className="onboarding-brand"><img src="/creator-compass-logo.svg" alt=""/><span>Creator Compass</span></div>
         <span className="eyebrow">A path made for you</span>
-        <h1>Four weeks. Three pieces. One rhythm you keep.</h1>
+        <h1>{["Let’s make this yours.","Give your ideas a direction.","Build a week that can actually happen.","Choose the finish line."][step]}</h1>
         <p>
-          Answer four questions and Creator Compass builds a four-week plan sized to the time you
-          actually have — not the time you wish you had.
+          {["Start with your name. Your plan will take shape beside you as you answer.","Your subject and publishing strategy shape every format and suggestion.","Pick real creation days and hours. Watch the weekly capacity update instantly.","A measurable goal turns four weeks into a finish line you can recognise."][step]}
         </p>
+        <div className="onboarding-live" key={step}>
+          <span className="onboarding-live__label"><Sparkles size={13}/> LIVE PLAN PREVIEW</span>
+          <div className="onboarding-live__card">
+            <i>{[<Sparkles key="s"/>,<Target key="t"/>,<CalendarDays key="c"/>,<CheckCircle2 key="g"/>][step]}</i>
+            <div><small>{[displayName || "Your name",niche || "Your subject",`${days.length} creation days`,"Four-week goal"][step]}</small><strong>{[displayName ? `Welcome, ${displayName}` : "Your compass starts here",niche || "Choose what you create",`${days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)} hours available each week`,goal || "Add a measurable target"][step]}</strong></div>
+          </div>
+          <div className="onboarding-live__facts"><span><Clock3/> Four weeks</span><span><Target/> Three publishable pieces</span></div>
+        </div>
         <ol>
           {STEPS.map((label, index) => (
             <li key={label} className={index === step ? "active" : index < step ? "done" : ""}>{label}</li>
@@ -203,8 +214,14 @@ export function Onboarding() {
               <Option selected={platforms.includes("Instagram")} onClick={() => togglePlatform("Instagram")} icon={<Instagram />} title="Instagram" detail="Carousels & Reels" />
               <Option selected={platforms.includes("YouTube")} onClick={() => togglePlatform("YouTube")} icon={<Youtube />} title="YouTube" detail="Videos & Shorts" />
             </div>
-            <small className="field-note">The first one selected sets your plan's primary format. You can publish each piece to both.</small>
+            <small className="field-note">Choose both if you cross-post. You will choose how the formats relate next.</small>
           </fieldset>
+          {platforms.length === 2 && <fieldset className="strategy-field">
+            <legend>How should one idea travel across both?</legend>
+            <div className="strategy-options">
+              {(["Adapt for both", "Instagram-first", "YouTube-first"] as PlatformStrategy[]).map((strategy) => <button type="button" key={strategy} className={platformStrategy === strategy ? "selected" : ""} onClick={() => setPlatformStrategy(strategy)}><strong>{strategy}</strong><small>{strategy === "Adapt for both" ? "One core idea, tailored into both formats" : strategy === "Instagram-first" ? "Build the Reel/carousel first, then adapt" : "Build the video first, then adapt"}</small></button>)}
+            </div>
+          </fieldset>}
         </>}
 
         {step === 2 && <>
@@ -263,7 +280,7 @@ export function Onboarding() {
           </div>
 
           <div className="goal-suggestions">
-            <span className="card-kicker">Or start from one of these</span>
+            <span className="card-kicker">{quality === "needs-number" ? "Make it measurable in one click" : "Or start from one of these"}</span>
             {suggestions.map((suggestion) => (
               <button type="button" key={suggestion} className={goal === suggestion ? "selected" : ""} onClick={() => setGoal(suggestion)}>
                 <Sparkles size={14} /> {suggestion}

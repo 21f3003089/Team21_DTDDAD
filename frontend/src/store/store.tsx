@@ -62,6 +62,8 @@ type Action =
   | { type: "saveSignal"; signal: PulseSignal }
   | { type: "excuseDay"; date: string }
   | { type: "redeemReward"; rewardId: string; rewardName: string; cost: number }
+  | { type: "rebuildSchedule" }
+  | { type: "unscheduleOptional" }
   | { type: "loadDemo"; state: CompassState };
 
 function log(state: CompassState, type: EventType, label: string, meta: DomainEvent["meta"] = {}): DomainEvent[] {
@@ -193,12 +195,16 @@ function reducer(state: CompassState, action: Action): CompassState {
       const idea = state.ideas.find((item) => item.id === action.ideaId);
       if (!idea || !state.cycle) return state;
       const angle: IdeaAngle = idea.angles[action.angleIndex];
+      const destinations = state.profile?.platforms ?? (state.profile ? [state.profile.platform] : []);
+      const adaptedFormat = state.profile?.platformStrategy === "Adapt for both" && destinations.length > 1
+        ? `${angle.format} · adapted for ${destinations.join(" + ")}`
+        : angle.format;
       const piece: Piece = {
         id: newId("piece"),
         cycleId: state.cycle.id,
         week: state.cycle.weeks[0].week,
         title: angle.title,
-        format: angle.format,
+        format: adaptedFormat,
         hook: angle.hook,
         audience: idea.themes[2] ?? "your readers",
         ideaId: idea.id,
@@ -385,6 +391,25 @@ function reducer(state: CompassState, action: Action): CompassState {
           code: `CC-${action.rewardId.toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
         }),
       };
+    }
+
+    case "rebuildSchedule": {
+      if (!state.profile || !state.cycle) return state;
+      const done = new Set(milestoneStates(state).filter((item) => item.done).map((item) => item.milestone.id));
+      const milestones = state.cycle.milestones.map((milestone) => done.has(milestone.id)
+        ? { ...milestone }
+        : { ...milestone, scheduledFor: null, scheduledTime: null });
+      return {
+        ...state,
+        cycle: { ...state.cycle, milestones: scheduleMilestones(milestones, state.profile, new Date(state.cycle.startedAt)) },
+      };
+    }
+
+    case "unscheduleOptional": {
+      if (!state.cycle) return state;
+      const done = new Set(milestoneStates(state).filter((item) => item.done).map((item) => item.milestone.id));
+      return { ...state, cycle: { ...state.cycle, milestones: state.cycle.milestones.map((milestone) =>
+        !milestone.required && !done.has(milestone.id) ? { ...milestone, scheduledFor: null, scheduledTime: null } : milestone) } };
     }
 
     default:

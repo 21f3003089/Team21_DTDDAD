@@ -29,6 +29,7 @@ export function Practice() {
   const view = useMemo(() => snapshot(state), [state]);
 
   const [recording, setRecording] = useState(false);
+  const [mode, setMode] = useState<"video" | "audio">("video");
   const [seconds, setSeconds] = useState(0);
   const [justScored, setJustScored] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -54,17 +55,19 @@ export function Practice() {
     setCameraError(null);
     try {
       const media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: mode === "video"
+          ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
+          : false,
         audio: true,
       });
       stream.current = media;
-      if (liveVideo.current) liveVideo.current.srcObject = media;
+      if (mode === "video" && liveVideo.current) liveVideo.current.srcObject = media;
       chunks.current = [];
       const mediaRecorder = new MediaRecorder(media);
       recorder.current = mediaRecorder;
       mediaRecorder.ondataavailable = (event) => { if (event.data.size) chunks.current.push(event.data); };
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunks.current, { type: mediaRecorder.mimeType || "video/webm" });
+        const blob = new Blob(chunks.current, { type: mediaRecorder.mimeType || (mode === "video" ? "video/webm" : "audio/webm") });
         setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return URL.createObjectURL(blob); });
       };
       mediaRecorder.start();
@@ -72,8 +75,21 @@ export function Practice() {
       setSeconds(0);
       timer.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
     } catch {
-      setCameraError("Camera and microphone access is needed for a video take. Allow access in your browser, then try again.");
+      setCameraError(mode === "video"
+        ? "Camera and microphone access is needed for a video take. Allow access in your browser, then try again."
+        : "Microphone access is needed for an audio take. Allow access in your browser, then try again.");
     }
+  }
+
+  function chooseMode(nextMode: "video" | "audio") {
+    if (recording || nextMode === mode) return;
+    setMode(nextMode);
+    setCameraError(null);
+    setSeconds(0);
+    setPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
   }
 
   function stop() {
@@ -93,8 +109,8 @@ export function Practice() {
   return <>
     <PageHeader
       eyebrow="Confidence Coach"
-      title="Private video practice. Nobody sees this but you."
-      description="Record with your camera and microphone, watch the take back, then change one thing. Your video stays in this browser session."
+      title="Private practice. Nobody sees or hears this but you."
+      description="Choose video or audio, play the take back, then change one thing. Your recording stays in this browser session."
       action={view.piece
         ? <Button variant="ghost" onClick={() => navigate(paths.studio)}>Back to the Studio <ArrowRight size={15} /></Button>
         : undefined}
@@ -102,13 +118,34 @@ export function Practice() {
 
     <div className="practice-layout">
       <div className="practice-main">
+        <div className="practice-mode" role="group" aria-label="Practice recording mode">
+          <button className={mode === "video" ? "selected" : ""} onClick={() => chooseMode("video")} disabled={recording}>
+            <Video size={18} /><span><strong>Video + audio</strong><small>Practice presence and delivery</small></span>
+          </button>
+          <button className={mode === "audio" ? "selected" : ""} onClick={() => chooseMode("audio")} disabled={recording}>
+            <Mic size={18} /><span><strong>Audio only</strong><small>Focus on voice and pacing</small></span>
+          </button>
+        </div>
         <Card className={`recorder ${recording ? "recording" : ""}`}>
-          <div className="video-recorder">
-            <video ref={liveVideo} className={recording ? "visible" : ""} autoPlay muted playsInline />
-            {!recording && previewUrl && <video className="visible" src={previewUrl} controls playsInline />}
-            {!recording && !previewUrl && <div className="video-recorder__empty"><Camera size={36} /><strong>Your camera preview appears here</strong><small>Nothing is uploaded or shared.</small></div>}
-            {recording && <span className="video-recorder__live"><i /> REC</span>}
-          </div>
+          {mode === "video" ? (
+            <div className="video-recorder">
+              <video ref={liveVideo} className={recording ? "visible" : ""} autoPlay muted playsInline />
+              {!recording && previewUrl && <video className="visible" src={previewUrl} controls playsInline />}
+              {!recording && !previewUrl && <div className="video-recorder__empty"><Camera size={36} /><strong>Your camera preview appears here</strong><small>Nothing is uploaded or shared.</small></div>}
+              {recording && <span className="video-recorder__live"><i /> REC</span>}
+            </div>
+          ) : (
+            <div className={`audio-recorder ${recording ? "is-live" : ""}`}>
+              <div className="audio-recorder__orb"><Mic size={28} /></div>
+              <div className="recorder__visual" aria-hidden="true">
+                {[22, 48, 72, 38, 88, 56, 30, 68, 44, 78, 34, 60].map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}
+              </div>
+              {!recording && previewUrl
+                ? <audio className="audio-recorder__playback" src={previewUrl} controls />
+                : <small>{recording ? "Listening to your voice and pacing" : "Your microphone is private until you press record"}</small>}
+              {recording && <span className="video-recorder__live"><i /> REC</span>}
+            </div>
+          )}
 
           <div className="recorder__body">
             <span className="recorder__time">
@@ -119,7 +156,7 @@ export function Practice() {
               : <p>No piece in production — this is a free rehearsal.</p>}
 
             {!recording
-              ? <Button onClick={start}><Video size={17} /> {takes.length ? "Record another video take" : "Record your first video take"}</Button>
+              ? <Button onClick={start}>{mode === "video" ? <Video size={17} /> : <Mic size={17} />} {takes.length ? `Record another ${mode} take` : `Record your first ${mode} take`}</Button>
               : <Button variant="danger" onClick={stop}><Square size={15} /> Stop and score</Button>}
 
             {recording && seconds < 12 && (
@@ -132,8 +169,8 @@ export function Practice() {
         {/* Never pretend. The duration is real; the analysis is simulated, and
             saying so is the same rule the AI copy followed. */}
         <p className="practice-disclosure">
-          <Info size={13} /> The camera recording and timing are real. Playback stays in this browser session.
-          Delivery scoring is simulated and clearly separated from the recorded video.
+          <Info size={13} /> Your {mode === "video" ? "camera and microphone" : "microphone"} recording and timing are real. Playback stays in this browser session.
+          Delivery scoring is simulated and clearly separated from the recording.
         </p>
 
         {latest && (

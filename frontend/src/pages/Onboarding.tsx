@@ -129,6 +129,7 @@ export function Onboarding() {
   return (
     <div className="onboarding-layout">
       <aside className="onboarding-aside">
+        <div className="onboarding-orbits" aria-hidden="true"><i/><i/><i/><span><Sparkles/></span><span><Target/></span><span><CalendarDays/></span></div>
         <div className="onboarding-brand"><img src="/creator-compass-logo.svg" alt=""/><span>Creator Compass</span></div>
         <span className="eyebrow">A path made for you</span>
         <h1>{["Let’s make this yours.","Give your ideas a direction.","Build a week that can actually happen.","Choose the finish line."][step]}</h1>
@@ -139,7 +140,7 @@ export function Onboarding() {
           <span className="onboarding-live__label"><Sparkles size={13}/> LIVE PLAN PREVIEW</span>
           <div className="onboarding-live__card">
             <i>{[<Sparkles key="s"/>,<Target key="t"/>,<CalendarDays key="c"/>,<CheckCircle2 key="g"/>][step]}</i>
-            <div><small>{[displayName || "Your name",niche || "Your subject",`${days.length} creation days`,"Four-week goal"][step]}</small><strong>{[displayName ? `Welcome, ${displayName}` : "Your compass starts here",niche || "Choose what you create",`${days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)} hours available each week`,goal || "Add a measurable target"][step]}</strong></div>
+            <div><small>{[displayName || "Your name",niche || "Your subject",`${days.length} creation days`,"Four-week goal"][step]}</small><strong className="live-value" key={[displayName,niche,`${days.length}-${days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)}`,goal][step]}>{[displayName ? `Welcome, ${displayName}` : "Your compass starts here",niche || "Choose what you create",`${days.reduce((sum, day) => sum + (hoursByDay[day] || 0), 0)} hours available each week`,goal || "Add a measurable target"][step]}</strong></div>
           </div>
           <div className="onboarding-live__facts"><span><Clock3/> Four weeks</span><span><Target/> Three publishable pieces</span></div>
         </div>
@@ -151,7 +152,7 @@ export function Onboarding() {
       </aside>
 
       <div className="onboarding-form">
-        <div className="form-heading">
+        <div className="form-heading" key={`heading-${step}`}>
           <span>Step {step + 1} of {STEPS.length}</span>
           <h2>{["What should we call you?", "What do you make?", "When do you actually work?", "What are you aiming at?"][step]}</h2>
           <p>{[
@@ -162,7 +163,7 @@ export function Onboarding() {
           ][step]}</p>
         </div>
 
-        {step === 0 && (
+        {step === 0 && <div className="onboarding-step" key="step-you">{
           <label className="field">
             <span>Your name</span>
             <input
@@ -171,9 +172,9 @@ export function Onboarding() {
               onKeyDown={(event) => { if (event.key === "Enter" && stepValid[0]) setStep(1); }}
             />
           </label>
-        )}
+        }</div>}
 
-        {step === 1 && <>
+        {step === 1 && <div className="onboarding-step" key="step-subject">
           <label className="field">
             <span>What do you create about?</span>
             <select value={theme} onChange={(event) => setTheme(event.target.value)}>
@@ -222,9 +223,9 @@ export function Onboarding() {
               {(["Adapt for both", "Instagram-first", "YouTube-first"] as PlatformStrategy[]).map((strategy) => <button type="button" key={strategy} className={platformStrategy === strategy ? "selected" : ""} onClick={() => setPlatformStrategy(strategy)}><strong>{strategy}</strong><small>{strategy === "Adapt for both" ? "One core idea, tailored into both formats" : strategy === "Instagram-first" ? "Build the Reel/carousel first, then adapt" : "Build the video first, then adapt"}</small></button>)}
             </div>
           </fieldset>}
-        </>}
+        </div>}
 
-        {step === 2 && <>
+        {step === 2 && <div className="onboarding-step" key="step-week">
           <fieldset>
             <legend>Which days can you create?</legend>
             <div className="day-grid">
@@ -265,9 +266,9 @@ export function Onboarding() {
             </select>
             <small className="field-note">This sets where the Practice Studio starts you, nothing else.</small>
           </label>
-        </>}
+        </div>}
 
-        {step === 3 && <>
+        {step === 3 && <div className="onboarding-step" key="step-goal">
           <div className="goal-field">
             <label className="field">
               <span className="field-label">Set your goal for next month</span>
@@ -287,7 +288,7 @@ export function Onboarding() {
               </button>
             ))}
           </div>
-        </>}
+        </div>}
 
         <div className="form-footer">
           {step > 0

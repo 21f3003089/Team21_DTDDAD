@@ -231,7 +231,7 @@ export function Studio() {
           )}
           {piece.publishedMetrics && (
             <div className="published-snapshot">
-              <div><span className="card-kicker">Demo engagement snapshot</span><small>Mock values for this frontend prototype</small></div>
+              <div><span className="card-kicker">Post performance</span><small>Latest engagement snapshot</small></div>
               <span><Eye size={15}/><strong>{compactNumber(piece.publishedMetrics.views)}</strong><small>views</small></span>
               <span><Heart size={15}/><strong>{compactNumber(piece.publishedMetrics.likes)}</strong><small>likes</small></span>
               <span><MessageCircle size={15}/><strong>{compactNumber(piece.publishedMetrics.comments)}</strong><small>comments</small></span>
@@ -301,7 +301,7 @@ export function Studio() {
             <small>
               {link && looksLikeUrl(link) && !["YouTube", "Instagram"].includes(detectPlatform(link))
                 ? "Please use a YouTube or Instagram post URL."
-                : "We’ll use mock engagement values for this prototype."}
+                : "Performance will appear in your dashboard after saving."}
             </small>
           </div>
           {!check && draftReady && (

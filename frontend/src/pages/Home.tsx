@@ -2,16 +2,14 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, BarChart3, CalendarDays, Check, Clock3, Eye, Flame, Heart, LifeBuoy, MessageCircle, Mic, PartyPopper, Settings2, Sparkles, X,
+  AlertTriangle, ArrowRight, BarChart3, CalendarDays, Eye, Flame, Heart, LifeBuoy, MessageCircle, PartyPopper, Settings2, Sparkles, X,
 } from "lucide-react";
-import { Button, Card, EmptyState, Meter, PageHeader } from "../components/ui";
-import { SCORE_LABELS } from "../data/practice";
+import { Button, Card, Meter, PageHeader } from "../components/ui";
 import { addDays, formatDay, formatLongDate, isoDate, sameDay, TYPE_COLOR, upcomingWorkingDays } from "../calendar";
 import { previewCascade } from "../data/schedule";
 import { useCompass } from "../store/store";
 import { scheduledOn, snapshot } from "../store/selectors";
 import { paths } from "../routes";
-import type { PracticeTake } from "../types";
 import type { MilestoneState } from "../store/completion";
 
 /**
@@ -30,28 +28,19 @@ export function Home() {
   const [recoveryMode, setRecoveryMode] = useState<"move" | "lighten">("move");
 
   const today = new Date();
-  const todayIso = isoDate(today);
   const week = Array.from({ length: 7 }, (_, index) => addDays(today, index));
-  const todayItems = scheduledOn(view.states, todayIso);
   const requiredTotal = view.states.filter((item) => item.milestone.required).length;
   const requiredDone = view.states.filter((item) => item.milestone.required && item.done).length;
   const name = state.profile?.displayName ?? "there";
   const nextRoute = view.next ? routeForNext(view.next, state) : paths.plan;
   const nextReason = view.next ? reasonForNext(view.next, state) : "Your plan is ready when you are.";
   const overloaded = view.capacity.filter((day) => day.overloaded);
-  const measuredPieces = state.pieces.filter((piece) => piece.publishedAt && piece.publishedMetrics);
-  const engagement = measuredPieces.reduce((total, piece) => ({
-    views: total.views + (piece.publishedMetrics?.views ?? 0),
-    likes: total.likes + (piece.publishedMetrics?.likes ?? 0),
-    comments: total.comments + (piece.publishedMetrics?.comments ?? 0),
-  }), { views: 0, likes: 0, comments: 0 });
-  const maxViews = Math.max(...measuredPieces.map((piece) => piece.publishedMetrics?.views ?? 0), 1);
 
   return <div className="home">
     <PageHeader
-      eyebrow={formatLongDate(today)}
+      eyebrow={`Dashboard · ${formatLongDate(today)}`}
       title={`${greeting()}, ${name}.`}
-      description="One well-placed block is enough to keep the work moving."
+      description="Your next move and the numbers behind your creator rhythm."
       action={<div className="reward-pill"><Flame size={17} /> {view.streak} day rhythm</div>}
     />
 
@@ -103,6 +92,8 @@ export function Home() {
       <AlertTriangle size={19}/><div><strong>{overloaded.length} creation day{overloaded.length === 1 ? " is" : "s are"} over capacity</strong><p>{overloaded.map((day) => `${day.weekday}: ${day.plannedMinutes} planned / ${day.availableMinutes} available`).join(" · ")}</p></div><div><Button variant="secondary" onClick={() => dispatch({ type: "unscheduleOptional" })}>Move optional work out</Button><Button variant="ghost" onClick={() => navigate(paths.settings)}><Settings2 size={14}/> Adjust availability</Button></div>
     </section>}
 
+    <CreatorDashboard state={state} requiredDone={requiredDone} requiredTotal={requiredTotal} />
+
     <section className="home-week">
       <div className="home-week__head">
         <div><span className="card-kicker">Next seven days</span><h2>What you planned</h2></div>
@@ -142,81 +133,6 @@ export function Home() {
       </div>
     </section>
 
-    <div className="home-grid">
-      {measuredPieces.length > 0 && (
-        <Card className="home-performance">
-          <header>
-            <div><span className="card-kicker">Demo performance</span><h3>Since you started</h3></div>
-            <span className="demo-badge"><Sparkles size={12}/> Mock data</span>
-          </header>
-          <div className="performance-metrics">
-            <span><Eye size={16}/><small>Views</small><strong>{compactNumber(engagement.views)}</strong></span>
-            <span><Heart size={16}/><small>Likes</small><strong>{compactNumber(engagement.likes)}</strong></span>
-            <span><MessageCircle size={16}/><small>Comments</small><strong>{compactNumber(engagement.comments)}</strong></span>
-            <span><BarChart3 size={16}/><small>Engagement</small><strong>{engagement.views ? `${(((engagement.likes + engagement.comments) / engagement.views) * 100).toFixed(1)}%` : "—"}</strong></span>
-          </div>
-          <div className="performance-chart" aria-label="Demo views by published piece">
-            {measuredPieces.map((piece, index) => (
-              <div key={piece.id} title={`${piece.title}: ${piece.publishedMetrics!.views.toLocaleString()} demo views`}>
-                <span style={{ height: `${Math.max(14, (piece.publishedMetrics!.views / maxViews) * 100)}%` }}/>
-                <small>{index + 1}</small>
-              </div>
-            ))}
-          </div>
-          <p>Each bar is a published piece. These stable sample values demonstrate how connected analytics could look later.</p>
-        </Card>
-      )}
-      <Card className="home-today">
-        <div className="card-heading">
-          <div><span className="card-kicker">Today</span><h3>{formatLongDate(today)}</h3></div>
-          <CalendarDays size={18} />
-        </div>
-        {todayItems.length ? todayItems.map((item) => (
-          <button key={item.milestone.id} className="agenda-row" onClick={() => navigate(item.route)}>
-            <i style={{ background: TYPE_COLOR[item.milestone.type] }} />
-            <div>
-              <strong>{item.milestone.title}</strong>
-              <small>{item.milestone.minutes} min</small>
-            </div>
-            <span>{item.done ? <Check size={15} /> : <Clock3 size={15} />}</span>
-          </button>
-        )) : (
-          <div className="mini-empty">
-            <Sparkles size={18} />
-            <span>Nothing scheduled today. Your next move is ready when you are.</span>
-          </div>
-        )}
-      </Card>
-
-      <Card className="home-piece">
-        <span className="card-kicker">In production</span>
-        {view.piece ? <>
-          <h3>{view.piece.title}</h3>
-          <p>{view.piece.format}</p>
-          <ul className="piece-checklist">
-            <li className={view.piece.draft.trim().split(/\s+/).filter(Boolean).length >= 40 ? "done" : ""}>
-              <Check size={13} /> Script written
-            </li>
-            <li className={view.piece.check ? "done" : ""}><Check size={13} /> Checked</li>
-            <li className={view.piece.publishedAt ? "done" : ""}><Check size={13} /> Published</li>
-          </ul>
-          <Button variant="ghost" onClick={() => navigate(paths.studio)}>Open the Studio <ArrowRight size={14} /></Button>
-        </> : <>
-          <h3>Nothing yet</h3>
-          <p>Choose an angle in your Vault and it appears here.</p>
-          <Button variant="ghost" onClick={() => navigate(paths.ideas)}>Open the Vault <ArrowRight size={14} /></Button>
-        </>}
-      </Card>
-
-      <SkillProfile takes={state.practice} onPractise={() => navigate(paths.practice)} />
-
-      <Card className="home-vault">
-        <span className="card-kicker">Your Vault</span>
-        <h3>{state.ideas.filter((idea) => idea.status === "captured").length} ready to make</h3>
-        <p>{state.ideas.length} captured in total · {view.published} published</p>
-        <Button variant="ghost" onClick={() => navigate(paths.ideas)}>Capture something <ArrowRight size={14} /></Button>
-      </Card>
-    </div>
     {recoveryOpen && (
       <RecoveryDialog state={state} mode={recoveryMode} onMode={setRecoveryMode} onClose={() => setRecoveryOpen(false)} onApply={(changes, deferredIds, recoveredDates) => {
         dispatch({ type: "applySchedule", changes: changes.map((item) => ({ milestoneId: item.milestoneId, date: item.to })), deferredIds, recoveredDates });
@@ -228,6 +144,89 @@ export function Home() {
 
 function compactNumber(value: number) {
   return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+}
+
+function CreatorDashboard({ state, requiredDone, requiredTotal }: { state: ReturnType<typeof useCompass>["state"]; requiredDone: number; requiredTotal: number }) {
+  const pieces = state.pieces;
+  const published = pieces.filter((piece) => piece.publishedAt);
+  const measured = published.filter((piece) => piece.publishedMetrics).sort((a, b) => (a.publishedAt ?? "").localeCompare(b.publishedAt ?? ""));
+  const totals = measured.reduce((sum, piece) => ({
+    views: sum.views + (piece.publishedMetrics?.views ?? 0),
+    likes: sum.likes + (piece.publishedMetrics?.likes ?? 0),
+    comments: sum.comments + (piece.publishedMetrics?.comments ?? 0),
+  }), { views: 0, likes: 0, comments: 0 });
+  const engagementRate = totals.views ? ((totals.likes + totals.comments) / totals.views) * 100 : 0;
+  const maxViews = Math.max(1, ...measured.map((piece) => piece.publishedMetrics?.views ?? 0));
+  const points = measured.map((piece, index) => {
+    const x = measured.length === 1 ? 500 : 35 + index * (930 / (measured.length - 1));
+    const y = 170 - ((piece.publishedMetrics?.views ?? 0) / maxViews) * 135;
+    return { x, y, piece };
+  });
+  const funnel = [
+    { label: "Ideas", value: state.ideas.length },
+    { label: "Angles", value: state.ideas.filter((idea) => idea.chosenAngle).length },
+    { label: "Scripts", value: pieces.filter((piece) => piece.draft.trim().split(/\s+/).filter(Boolean).length >= 40).length },
+    { label: "Checked", value: pieces.filter((piece) => piece.check).length },
+    { label: "Published", value: published.length },
+  ];
+  const funnelPeak = Math.max(1, ...funnel.map((step) => step.value));
+  const cyclePercent = requiredTotal ? Math.round((requiredDone / requiredTotal) * 100) : 0;
+  const cycleStart = new Date(state.cycle!.startedAt).getTime();
+  const weeklyPosts = [0, 0, 0, 0];
+  published.forEach((piece) => {
+    const week = Math.max(0, Math.min(3, Math.floor((new Date(piece.publishedAt!).getTime() - cycleStart) / (7 * 86400000))));
+    weeklyPosts[week] += 1;
+  });
+  const activePublishingWeeks = weeklyPosts.filter(Boolean).length;
+  const peakWeek = Math.max(1, ...weeklyPosts);
+
+  return <section className="creator-dashboard">
+    <header className="dashboard-heading">
+      <div><span className="card-kicker">Creator dashboard</span><h2>Your growth at a glance</h2></div>
+      <span>{published.length} post{published.length === 1 ? "" : "s"} tracked</span>
+    </header>
+
+    <div className="dashboard-kpis">
+      <Card><Eye/><span>Total views</span><strong>{compactNumber(totals.views)}</strong><small>Across published posts</small></Card>
+      <Card><Heart/><span>Total likes</span><strong>{compactNumber(totals.likes)}</strong><small>{totals.views ? `${((totals.likes / totals.views) * 100).toFixed(1)}% like rate` : "No posts tracked yet"}</small></Card>
+      <Card><MessageCircle/><span>Comments</span><strong>{compactNumber(totals.comments)}</strong><small>{totals.views ? `${((totals.comments / totals.views) * 100).toFixed(1)}% comment rate` : "No posts tracked yet"}</small></Card>
+      <Card><BarChart3/><span>Engagement rate</span><strong>{engagementRate.toFixed(1)}%</strong><small>Likes + comments / views</small></Card>
+    </div>
+
+    <div className="dashboard-grid">
+      <Card className="views-trend">
+        <header><div><span className="card-kicker">Content performance</span><h3>Views by published post</h3></div><strong>{compactNumber(totals.views)}</strong></header>
+        {points.length ? <>
+          <svg viewBox="0 0 1000 190" preserveAspectRatio="none" role="img" aria-label="Views trend across published posts">
+            <defs><linearGradient id="viewsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--purple)" stopOpacity=".24"/><stop offset="1" stopColor="var(--purple)" stopOpacity="0"/></linearGradient></defs>
+            {[40,85,130,175].map((y) => <line key={y} x1="20" x2="980" y1={y} y2={y} className="chart-gridline"/>)}
+            {points.length > 1 && <path d={`M ${points.map((point) => `${point.x} ${point.y}`).join(" L ")} L ${points.at(-1)!.x} 180 L ${points[0].x} 180 Z`} className="trend-area"/>}
+            {points.length > 1 && <polyline points={points.map((point) => `${point.x},${point.y}`).join(" ")} className="trend-line"/>}
+            {points.map(({ x, y, piece }) => <circle key={piece.id} cx={x} cy={y} r="7" className="trend-point"><title>{piece.title}: {piece.publishedMetrics!.views.toLocaleString()} views</title></circle>)}
+          </svg>
+          <div className="trend-labels">{points.map(({ piece }, index) => <span key={piece.id}><strong>Post {index + 1}</strong><small>{compactNumber(piece.publishedMetrics!.views)} views</small></span>)}</div>
+        </> : <div className="chart-empty">Publish your first post to start the performance trend.</div>}
+      </Card>
+
+      <Card className="cycle-score">
+        <span className="card-kicker">Current cycle</span>
+        <div className="cycle-ring" style={{ "--progress": `${cyclePercent * 3.6}deg` } as Record<string, string>}><span><strong>{cyclePercent}%</strong><small>complete</small></span></div>
+        <div><strong>{requiredDone} of {requiredTotal}</strong><span>required milestones complete</span></div>
+      </Card>
+
+      <Card className="creation-funnel">
+        <header><span className="card-kicker">Creation funnel</span><h3>Where ideas become posts</h3></header>
+        <div>{funnel.map((step) => <span key={step.label}><small>{step.label}</small><i style={{ width: `${Math.max(5, (step.value / funnelPeak) * 100)}%` }}/><strong>{step.value}</strong></span>)}</div>
+      </Card>
+
+      <Card className="consistency-panel">
+        <span className="card-kicker">Publishing consistency</span>
+        <strong>{activePublishingWeeks}/4</strong>
+        <p>weeks with a published post</p>
+        <div>{weeklyPosts.map((count, index) => <span key={index} className={count ? "on" : ""}><b>{count || "–"}</b><i style={{ height: `${Math.max(8, (count / peakWeek) * 44)}px` }}/><small>W{index + 1}</small></span>)}</div>
+      </Card>
+    </div>
+  </section>;
 }
 
 function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
@@ -263,93 +262,6 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
       </div>
     </section>
   </div>, document.body);
-}
-
-/**
- * Delivery skill across the six dimensions, and how far it has moved.
- *
- * A dumbbell rather than a radar: radar area grows with the square of the value
- * and its axis order implies an adjacency that does not exist, so it flatters
- * and misleads at once. Position on a shared 0–100 track reads exactly, and one
- * mark carries both the level *and* the change.
- *
- * Colour does the same work as the shape: the first take is neutral because it
- * is history, the latest is brand purple because it is now. Validated at ΔE 22
- * normal-vision and 21.3 under protanopia, with both ends direct-labelled so
- * identity never rests on colour alone.
- */
-function SkillProfile({ takes, onPractise }: { takes: PracticeTake[]; onPractise: () => void }) {
-  if (takes.length === 0) {
-    return (
-      <Card className="skill-card">
-        <span className="card-kicker">Delivery skill</span>
-        <EmptyState
-          icon={<Mic size={20} />}
-          title="No takes yet"
-          body="Record one private rehearsal and your skill profile appears here — six dimensions, scored."
-          action={<Button variant="ghost" onClick={onPractise}>Open the Studio <ArrowRight size={14} /></Button>}
-        />
-      </Card>
-    );
-  }
-
-  const latest = takes[0];
-  const first = takes[takes.length - 1];
-  const hasMovement = takes.length > 1;
-
-  return (
-    <Card className="skill-card">
-      <div className="skill-card__head">
-        <div>
-          <span className="card-kicker">Delivery skill</span>
-          <h3>Across {takes.length} {takes.length === 1 ? "take" : "takes"}</h3>
-        </div>
-        <div className="skill-card__score">
-          <strong>{latest.overall}</strong><small>/100</small>
-        </div>
-      </div>
-
-      <div className="skill-rows">
-        {SCORE_LABELS.map(({ key, label, hint }) => {
-          const now = latest.scores[key];
-          const then = first.scores[key];
-          const delta = now - then;
-          const lo = Math.min(now, then);
-          const hi = Math.max(now, then);
-          return (
-            <div className="skill-row" key={key} title={`${label}: ${now}/100. ${hint}.`}>
-              <span className="skill-row__label">{label}</span>
-              <div className="skill-row__track">
-                {hasMovement && (
-                  <i className="skill-row__span" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />
-                )}
-                {hasMovement && <i className="skill-row__then" style={{ left: `${then}%` }} />}
-                <i className="skill-row__now" style={{ left: `${now}%` }} />
-              </div>
-              <span className="skill-row__value">
-                {now}
-                {hasMovement && delta !== 0 && (
-                  <em className={delta > 0 ? "up" : "down"}>{delta > 0 ? "+" : ""}{delta}</em>
-                )}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="skill-card__foot">
-        {hasMovement ? (
-          <span className="skill-legend">
-            <i className="is-then" /> take 1
-            <i className="is-now" /> take {takes.length}
-          </span>
-        ) : (
-          <span className="skill-legend skill-legend--single">One take so far — record another to see movement.</span>
-        )}
-        <button onClick={onPractise}>Practise <ArrowRight size={13} /></button>
-      </div>
-    </Card>
-  );
 }
 
 function greeting() {

@@ -1,5 +1,5 @@
 import {
-  BarChart3, CalendarRange, Flame, Home, Mic, PenSquare,
+  BarChart3, BookOpen, CalendarRange, Flame, Home, Mic, PenSquare,
   Settings2, Trophy,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -22,7 +22,8 @@ const NAV: Array<[string, string, LucideIcon]> = [
   [paths.plan, "The plan", CalendarRange],
   [paths.ideas, "Create", PenSquare],
   [paths.practice, "Practice", Mic],
-  [paths.progress, "Progress", BarChart3],
+  [paths.progress, "Insights", BarChart3],
+  [paths.reflect, "Reflect", BookOpen],
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : "");

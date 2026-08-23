@@ -19,11 +19,12 @@ export const paths = {
   studio: "/studio",
   practice: "/practice",
   progress: "/progress",
+  reflect: "/reflect",
   review: "/review",
   settings: "/settings",
 } as const;
 
-export const navPaths = [paths.home, paths.plan, paths.ideas, paths.studio, paths.practice, paths.progress] as const;
+export const navPaths = [paths.home, paths.plan, paths.ideas, paths.studio, paths.practice, paths.progress, paths.reflect] as const;
 
 const preOnboarding: string[] = [paths.welcome, paths.onboarding];
 

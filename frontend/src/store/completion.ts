@@ -42,7 +42,7 @@ const ROUTE: Record<MilestoneType, string> = {
   draft: "/studio",
   review: "/studio",
   publish: "/studio",
-  reflect: "/progress",
+  reflect: "/reflect",
 };
 
 const ACTION: Record<MilestoneType, string> = {

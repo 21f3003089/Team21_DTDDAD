@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   Award, BookOpen, Check, Coins, Flame, Gift, LifeBuoy, Lightbulb, Mic,
   PenSquare, Rocket, ShieldCheck, Sparkles, Target, UserCheck,
@@ -11,10 +10,9 @@ import {
 } from "../store/rewards";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
-import { paths } from "../routes";
 
 /**
- * Progress: the habit tracker, and the only place reflections live.
+ * Insights: measurable activity, rewards and progress over time.
  *
  * Every number is derived from the event log rather than stored, which is what
  * makes the chart trustworthy — it used to be a hardcoded array of seven
@@ -30,21 +28,10 @@ const RULE_ICON: Record<string, LucideIcon> = {
   check: ShieldCheck, publish: Rocket, reflect: BookOpen, recovery: LifeBuoy, profile: UserCheck,
 };
 
-const PROMPTS = [
-  "What felt different this week?",
-  "What did you avoid, and why?",
-  "What would you do the same again?",
-  "What took longer than you expected?",
-  "What are you glad you published?",
-];
-
 export function Progress() {
-  const navigate = useNavigate();
   const { state, dispatch } = useCompass();
   const view = useMemo(() => snapshot(state), [state]);
 
-  const [body, setBody] = useState("");
-  const [prompt, setPrompt] = useState(PROMPTS[0]);
   const [rewardMessage, setRewardMessage] = useState<string | null>(null);
 
   const activity = weeklyActivity(state);
@@ -52,7 +39,6 @@ export function Progress() {
   const earned = badges(state);
   const upcoming = nextBadge(state);
   const history = coinHistory(state);
-  const currentWeek = view.next?.milestone.week ?? 4;
   const balance = coins(state);
   const redemptions = state.events.filter((event) => event.type === "reward_redeemed").reverse();
 
@@ -63,18 +49,11 @@ export function Progress() {
     window.setTimeout(() => setRewardMessage(null), 3200);
   }
 
-  function writeReflection() {
-    if (body.trim().length < 10) return;
-    dispatch({ type: "writeReflection", week: currentWeek, prompt, body: body.trim() });
-    setBody("");
-  }
-
   return <>
     <PageHeader
-      eyebrow="Habit tracker"
-      title="Actions build the habit."
-      description="Views fluctuate and none of them are yours to control. Everything counted here is."
-      action={<Button onClick={() => navigate(paths.plan)}>Back to the plan</Button>}
+      eyebrow="Creator insights"
+      title="See what your work is adding up to."
+      description="Performance, consistency, skill growth and rewards in one measurable view."
     />
 
     <div className="stats-grid">
@@ -86,7 +65,7 @@ export function Progress() {
 
     <Card className="rewards-market">
       <div className="rewards-market__head">
-        <div><span className="card-kicker">Rewards store</span><h2>Spend your creator coins.</h2><p>Choose a reward and redeem it here. This frontend prototype generates a demo voucher code instantly.</p></div>
+        <div><span className="card-kicker">Rewards store</span><h2>Spend your creator coins.</h2><p>Choose a reward and redeem it here. Your voucher code appears instantly.</p></div>
         <div className="reward-balance"><Coins size={17} /><strong>{balance}</strong><span>available</span></div>
       </div>
       {rewardMessage && <p className="reward-success"><Check size={14} /> {rewardMessage}</p>}
@@ -135,38 +114,6 @@ export function Progress() {
               <LifeBuoy size={14} /> {state.excusedDays.length} day
               {state.excusedDays.length === 1 ? "" : "s"} protected by Recovery Mode — they do not break your rhythm.
             </p>
-          )}
-        </Card>
-
-        <Card className="reflect-card">
-          <SectionTitle title="Reflection" sub="Two lines is enough. Nobody else reads this." />
-          <div className="reflect-prompts">
-            {PROMPTS.slice(0, 3).map((item) => (
-              <button key={item} className={prompt === item ? "selected" : ""} onClick={() => setPrompt(item)}>
-                {item}
-              </button>
-            ))}
-          </div>
-          <textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            placeholder={prompt}
-          />
-          <div className="reflect-foot">
-            <small>{body.trim().length < 10 ? "A sentence or two" : "Ready"}</small>
-            <Button disabled={body.trim().length < 10} onClick={writeReflection}>Save reflection</Button>
-          </div>
-
-          {state.reflections.length > 0 && (
-            <div className="reflection-list">
-              {state.reflections.slice(0, 4).map((item) => (
-                <div key={item.id} className="reflection">
-                  <span className="card-kicker">Week {item.week} · {new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-                  <strong>{item.prompt}</strong>
-                  <p>{item.body}</p>
-                </div>
-              ))}
-            </div>
           )}
         </Card>
 

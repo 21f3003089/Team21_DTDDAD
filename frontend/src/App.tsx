@@ -6,6 +6,7 @@ import { Onboarding } from "./pages/Onboarding";
 import { Plan } from "./pages/Plan";
 import { Practice } from "./pages/Practice";
 import { Progress } from "./pages/Progress";
+import { Reflect } from "./pages/Reflect";
 import { Review } from "./pages/Review";
 import { Settings } from "./pages/Settings";
 import { Studio } from "./pages/Studio";
@@ -40,6 +41,7 @@ export default function App() {
           <Route path={paths.studio} element={<Studio />} />
           <Route path={paths.practice} element={<Practice />} />
           <Route path={paths.progress} element={<Progress />} />
+          <Route path={paths.reflect} element={<Reflect />} />
           <Route path={paths.settings} element={<Settings />} />
           {/* Mid-cycle there is nothing to review, so the address stays real but
               sends you back to the work rather than rendering an empty page. */}

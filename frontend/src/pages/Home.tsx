@@ -213,7 +213,7 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
   const preview = previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: first.milestone.id, targetDate, maxDate, lighten: mode === "lighten" });
   const recoveredDates = [...new Set(view.overdue.map((item) => item.milestone.scheduledFor).filter((date): date is string => Boolean(date)))];
 
-  return createPortal(<div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="modal-backdrop" data-creator-theme={state.profile?.theme ?? "other"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="modal modal--wide recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
       <header className="modal__head"><h2 id="recovery-title">Build your comeback plan</h2><button onClick={onClose} aria-label="Close"><X size={17}/></button></header>
       <div className="modal__body">

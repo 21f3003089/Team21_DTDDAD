@@ -314,16 +314,16 @@
 .schedule-choice{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:18px 0}.schedule-choice>button{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:13px;background:#fff;padding:14px;text-align:left;cursor:pointer}.schedule-choice>button:hover{border-color:var(--purple);background:var(--purple-soft)}.schedule-choice svg{flex:0 0 auto;color:var(--purple)}.schedule-choice strong,.schedule-choice small{display:block}.schedule-choice strong{font-size:13px}.schedule-choice small{margin-top:4px;color:var(--muted);font-size:11px;line-height:1.4}
 .cycle-preview-summary{display:grid;gap:8px;margin:18px 0}.cycle-preview-summary>div{display:grid;grid-template-columns:110px 1fr;gap:12px;border-radius:10px;background:var(--paper);padding:10px 12px}.cycle-preview-summary span{color:var(--muted);font-size:11px}.cycle-preview-summary strong{font-size:12px;line-height:1.4}
 .app-shell{--creator-accent:var(--purple)}
-.app-shell[data-creator-theme="gaming"]{--purple:#3157d5;--purple-dark:#2342aa;--purple-soft:#e9efff;--accent-rgb:49,87,213}
-.app-shell[data-creator-theme="travel"]{--purple:#148a85;--purple-dark:#0b6864;--purple-soft:#e2f5f3;--accent-rgb:20,138,133}
-.app-shell[data-creator-theme="fitness"]{--purple:#d85c42;--purple-dark:#ad3f2a;--purple-soft:#ffebe6;--accent-rgb:216,92,66}
-.app-shell[data-creator-theme="finance"]{--purple:#287552;--purple-dark:#195b3d;--purple-soft:#e6f4ec;--accent-rgb:40,117,82}
-.app-shell[data-creator-theme="cooking"]{--purple:#d66b32;--purple-dark:#a94e1d;--purple-soft:#fff0e5;--accent-rgb:214,107,50}
-.app-shell[data-creator-theme="music"]{--purple:#a747a8;--purple-dark:#803181;--purple-soft:#f8e8f8;--accent-rgb:167,71,168}
-.app-shell[data-creator-theme="beauty"]{--purple:#c54f78;--purple-dark:#9d3459;--purple-soft:#fbe8ef;--accent-rgb:197,79,120}
-.app-shell[data-creator-theme="art"]{--purple:#b74d74;--purple-dark:#8c3456;--purple-soft:#faeaf0;--accent-rgb:183,77,116}
-.app-shell[data-creator-theme="tech"]{--purple:#3f6f88;--purple-dark:#2c5267;--purple-soft:#e8f1f5;--accent-rgb:63,111,136}
-.app-shell[data-creator-theme="study"]{--purple:#536d9e;--purple-dark:#3b507a;--purple-soft:#ebeff8;--accent-rgb:83,109,158}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="gaming"]{--purple:#3157d5;--purple-dark:#2342aa;--purple-soft:#e9efff;--accent-rgb:49,87,213}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="travel"]{--purple:#148a85;--purple-dark:#0b6864;--purple-soft:#e2f5f3;--accent-rgb:20,138,133}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="fitness"]{--purple:#d85c42;--purple-dark:#ad3f2a;--purple-soft:#ffebe6;--accent-rgb:216,92,66}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="finance"]{--purple:#287552;--purple-dark:#195b3d;--purple-soft:#e6f4ec;--accent-rgb:40,117,82}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="cooking"]{--purple:#d66b32;--purple-dark:#a94e1d;--purple-soft:#fff0e5;--accent-rgb:214,107,50}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="music"]{--purple:#a747a8;--purple-dark:#803181;--purple-soft:#f8e8f8;--accent-rgb:167,71,168}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="beauty"]{--purple:#c54f78;--purple-dark:#9d3459;--purple-soft:#fbe8ef;--accent-rgb:197,79,120}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="art"]{--purple:#b74d74;--purple-dark:#8c3456;--purple-soft:#faeaf0;--accent-rgb:183,77,116}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="tech"]{--purple:#3f6f88;--purple-dark:#2c5267;--purple-soft:#e8f1f5;--accent-rgb:63,111,136}
+:is(.app-shell,.modal-backdrop)[data-creator-theme="study"]{--purple:#536d9e;--purple-dark:#3b507a;--purple-soft:#ebeff8;--accent-rgb:83,109,158}
 .app-shell .home-hero{background:var(--creator-accent)}
 .app-shell button:focus-visible,.app-shell input:focus-visible,.app-shell select:focus-visible,.app-shell textarea:focus-visible{outline-color:rgba(var(--accent-rgb),.22)}
 .app-shell input:hover,.app-shell select:hover,.app-shell textarea:hover{border-color:color-mix(in srgb,var(--purple) 42%,var(--line))}

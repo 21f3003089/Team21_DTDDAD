@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, Check, CheckCircle2, Eye, Heart, Lightbulb, MessageCircle, Mic, PenSquare,
-  ExternalLink, Rocket, ShieldCheck, Sparkles, Wand2,
+  ExternalLink, Rocket, ShieldCheck, Wand2,
 } from "lucide-react";
-import { Button, Card, EmptyState, Modal, PageHeader, ScorePill, Toast } from "../components/ui";
+import { Button, Card, EmptyState, PageHeader, ScorePill, Toast } from "../components/ui";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
 import { paths } from "../routes";
@@ -41,7 +41,6 @@ export function Studio() {
 
   const [draft, setDraft] = useState(piece?.draft ?? "");
   const [stage, setStage] = useState<Stage>(() => resumeStage(piece));
-  const [confirming, setConfirming] = useState(false);
   const [link, setLink] = useState("");
   const [fetching, setFetching] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -265,69 +264,51 @@ export function Studio() {
             </div>
           )}
 
-          <div className="studio-actions">
-            <Button onClick={() => setConfirming(true)}><Rocket size={16} /> Add published post</Button>
-            {!check && draftReady && (
-              <Button variant="secondary" onClick={() => setStage("Check")}>Run the check first</Button>
-            )}
+          <div className="publish-url-entry">
+            <label htmlFor="published-url">Please share the URL of your published post</label>
+            <div>
+              <input
+                id="published-url"
+                value={link}
+                placeholder={state.profile!.platform === "YouTube"
+                  ? "https://youtube.com/watch?v=…"
+                  : "https://instagram.com/p/…"}
+                onChange={(event) => setLink(event.target.value)}
+              />
+              <Button
+                loading={fetching}
+                disabled={!looksLikeUrl(link) || !["YouTube", "Instagram"].includes(detectPlatform(link))}
+                onClick={async () => {
+                  setFetching(true);
+                  const meta = await readPublished(link);
+                  setFetching(false);
+                  dispatch({
+                    type: "publish",
+                    pieceId: piece.id,
+                    selfReported: true,
+                    url: meta.url,
+                    title: meta.title,
+                    thumb: meta.thumbnail,
+                    metrics: meta.metrics,
+                  });
+                  setLink("");
+                  flash("Published — that's one out");
+                }}
+              >
+                <Rocket size={16} /> Save post
+              </Button>
+            </div>
+            <small>
+              {link && looksLikeUrl(link) && !["YouTube", "Instagram"].includes(detectPlatform(link))
+                ? "Please use a YouTube or Instagram post URL."
+                : "We’ll use mock engagement values for this prototype."}
+            </small>
           </div>
+          {!check && draftReady && (
+            <Button variant="secondary" onClick={() => setStage("Check")}>Run the check first</Button>
+          )}
         </>}
       </Card>
-    )}
-
-    {confirming && (
-      <Modal title="Add your published post" onClose={() => setConfirming(false)}>
-        <p className="modal-lead">
-          Paste the YouTube or Instagram URL. We will save it with the piece and create a sample engagement snapshot for this prototype.
-        </p>
-
-        <label className="field">
-          <span className="field-label">YouTube or Instagram URL</span>
-          <input
-            autoFocus
-            value={link}
-            placeholder={state.profile!.platform === "YouTube"
-              ? "https://youtube.com/watch?v=…"
-              : "https://instagram.com/p/…"}
-            onChange={(event) => setLink(event.target.value)}
-          />
-          <small className="field-note">
-            {link && looksLikeUrl(link) && !["YouTube", "Instagram"].includes(detectPlatform(link))
-              ? "Use a YouTube or Instagram post URL."
-              : "Prototype mode: the engagement values shown after saving are mock data, not live platform analytics."}
-          </small>
-        </label>
-
-        <div className="modal-actions">
-          <Button variant="ghost" onClick={() => setConfirming(false)}>Not yet</Button>
-          <Button
-            loading={fetching}
-            disabled={!looksLikeUrl(link) || !["YouTube", "Instagram"].includes(detectPlatform(link))}
-            onClick={async () => {
-              let meta = null;
-              if (looksLikeUrl(link)) {
-                setFetching(true);
-                meta = await readPublished(link);
-                setFetching(false);
-              }
-              dispatch({
-                type: "publish",
-                pieceId: piece.id,
-                selfReported: true,
-                url: meta?.url ?? null,
-                title: meta?.title ?? null,
-                thumb: meta?.thumbnail ?? null,
-                metrics: meta?.metrics ?? null,
-              });
-              setConfirming(false);
-              setLink("");
-              flash("Published — that's one out");
-            }}
-          >
-            <Sparkles size={16} /> Yes, it's live
-          </Button>
-        </div>
-      </Modal>
     )}
 
   </>;

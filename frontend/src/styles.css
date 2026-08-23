@@ -777,6 +777,8 @@
 .publish-done{width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:var(--mint);color:var(--mint-ink)}
 .publish-warning{display:flex;align-items:flex-start;gap:9px;width:100%;border-radius:11px;background:var(--peach);padding:11px 13px;color:#8a6a44;font-size:12.5px;line-height:1.5}
 .publish-warning svg{flex:0 0 auto;margin-top:1px}
+.publish-url-entry{display:grid;gap:7px;width:min(100%,680px);margin-top:5px}.publish-url-entry>label{font-size:13px;font-weight:750}.publish-url-entry>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.publish-url-entry input{min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:11px 13px;color:var(--ink);font:inherit;outline:none;transition:border-color .18s ease,box-shadow .18s ease}.publish-url-entry input:focus{border-color:var(--purple);box-shadow:0 0 0 3px var(--purple-soft)}.publish-url-entry>small{color:var(--muted);font-size:10.5px}
+@media(max-width:560px){.publish-url-entry>div{grid-template-columns:1fr}.publish-url-entry .button{width:100%}}
 
 /* ----------------------------------------------------------- practice ---- */
 .practice-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.6fr);gap:20px;align-items:start}

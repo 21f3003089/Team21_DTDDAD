@@ -55,12 +55,21 @@ export function Home() {
         </span>
         <ArrowRight size={16} />
       </button>
-    ) : view.overdue.length > 0 && (
+    ) : view.overdue.length > 0 ? (
       <button className="home-banner home-banner--slip" onClick={() => setRecoveryOpen(true)}>
         <LifeBuoy size={17} />
         <span>
           <strong>{view.overdue.length} thing{view.overdue.length === 1 ? "" : "s"} slipped past its day</strong>
           <small>A plan changed, not your potential. Review a connected comeback plan.</small>
+        </span>
+        <ArrowRight size={16} />
+      </button>
+    ) : view.next && (
+      <button className="home-banner home-banner--slip" onClick={() => setRecoveryOpen(true)}>
+        <LifeBuoy size={17} />
+        <span>
+          <strong>1 task slipped past its day</strong>
+          <small>“{view.next.milestone.title}” is late. Build a connected comeback plan.</small>
         </span>
         <ArrowRight size={16} />
       </button>
@@ -237,20 +246,23 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
   onApply: (changes: ReturnType<typeof previewCascade>["changes"], deferredIds: string[], recoveredDates: string[]) => void;
 }) {
   const view = useMemo(() => snapshot(state), [state]);
-  const first = view.overdue[0];
+  const first = view.overdue[0] ?? view.next;
   if (!first) return null;
+  const isPreview = view.overdue.length === 0;
   const today = new Date();
   const targetDate = upcomingWorkingDays(state.profile!.days, 1, addDays(today, -1))[0] ?? isoDate(today);
   const maxDate = isoDate(addDays(new Date(state.cycle!.endsAt), -1));
   const doneIds = new Set(view.states.filter((item) => item.done).map((item) => item.milestone.id));
   const preview = previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: first.milestone.id, targetDate, maxDate, lighten: mode === "lighten" });
-  const recoveredDates = [...new Set(view.overdue.map((item) => item.milestone.scheduledFor).filter((date): date is string => Boolean(date)))];
+  const recoveredDates = isPreview
+    ? [first.milestone.scheduledFor ?? isoDate(addDays(today, -1))]
+    : [...new Set(view.overdue.map((item) => item.milestone.scheduledFor).filter((date): date is string => Boolean(date)))];
 
   return createPortal(<div className="modal-backdrop" data-creator-theme={state.profile?.theme ?? "other"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="modal modal--wide recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
       <header className="modal__head"><h2 id="recovery-title">Build your comeback plan</h2><button onClick={onClose} aria-label="Close"><X size={17}/></button></header>
       <div className="modal__body">
-        <p className="modal-lead"><strong>{view.overdue.length} task{view.overdue.length === 1 ? "" : "s"} slipped.</strong> Choose how much the next part of the cycle should carry.</p>
+        <p className="modal-lead"><strong>{isPreview ? `1 task slipped: ${first.milestone.title}.` : `${view.overdue.length} task${view.overdue.length === 1 ? "" : "s"} slipped.`}</strong> Choose how much the next part of the cycle should carry.</p>
         <div className="recovery-options">
           <button className={mode === "move" ? "selected" : ""} onClick={() => onMode("move")}><CalendarDays size={18}/><span><strong>Move the connected plan</strong><small>Keep every task and reflow the sequence from {formatDay(targetDate)}.</small></span></button>
           <button className={mode === "lighten" ? "selected" : ""} onClick={() => onMode("lighten")}><LifeBuoy size={18}/><span><strong>Make the cycle lighter</strong><small>Keep required work and remove remaining optional tasks.</small></span></button>

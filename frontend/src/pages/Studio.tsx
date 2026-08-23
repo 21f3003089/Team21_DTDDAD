@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, Check, CheckCircle2, Lightbulb, Mic, PenSquare,
+  AlertTriangle, ArrowRight, Check, CheckCircle2, Eye, Heart, Lightbulb, MessageCircle, Mic, PenSquare,
   ExternalLink, Rocket, ShieldCheck, Sparkles, Wand2,
 } from "lucide-react";
 import { Button, Card, EmptyState, Modal, PageHeader, ScorePill, Toast } from "../components/ui";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
 import { paths } from "../routes";
-import { looksLikeUrl, readPublished } from "../data/published";
+import { detectPlatform, looksLikeUrl, readPublished } from "../data/published";
 import type { CheckDimension, Piece } from "../types";
 
 /**
  * The Studio: where a chosen angle becomes something published.
  *
- * A pipeline, not a set of sibling cards. Draft → check → publish are stages of
+ * A pipeline, not a set of sibling cards. Script → check → publish are stages of
  * one job, and an earlier build laid them out as three equal panels, which made
  * them look like alternatives you chose between. Here the stage you are on is
  * the one that is open, and the others collapse to a summary.
@@ -23,13 +23,13 @@ import type { CheckDimension, Piece } from "../types";
  * single most expensive failure this screen could have.
  */
 
-const STAGES = ["Draft", "Check", "Publish"] as const;
+const STAGES = ["Script", "Check", "Publish"] as const;
 type Stage = (typeof STAGES)[number];
 function resumeStage(piece: Piece | null | undefined): Stage {
-  if (!piece) return "Draft";
+  if (!piece) return "Script";
   if (piece.check) return "Publish";
   if (piece.draft.trim().split(/\s+/).filter(Boolean).length >= 40) return "Check";
-  return "Draft";
+  return "Script";
 }
 
 export function Studio() {
@@ -122,12 +122,12 @@ export function Studio() {
       })}
     </div>
 
-    {stage === "Draft" && (
+    {stage === "Script" && (
       <Card className="studio-draft">
         <div className="studio-draft__head">
           <div>
-            <span className="card-kicker">Write it badly on purpose</span>
-            <p>This is the actual script or caption your audience will see—not another idea note. Write at least 40 words so the check has enough context. It saves as you type.</p>
+            <span className="card-kicker">Draft the actual script or caption</span>
+            <p>Write the words you will say in the video or publish as the caption—not another idea note. Add at least 40 words so the check has enough context. It saves as you type.</p>
           </div>
           <span className={`word-count ${draftReady ? "ok" : ""}`}>{wordCount} / 40 words</span>
         </div>
@@ -138,8 +138,13 @@ export function Studio() {
         />
         <div className="studio-draft__foot">
           <small>{piece.draftUpdatedAt ? "Saved" : "Not saved yet"}</small>
-          <Button disabled={!draftReady} onClick={() => { setStage("Check"); }}>
-            Next: check it <ArrowRight size={15} />
+          <Button disabled={!draftReady} onClick={() => {
+            dispatch({ type: "saveDraft", pieceId: piece.id, draft });
+            dispatch({ type: "runCheck", pieceId: piece.id });
+            setStage("Check");
+            flash("Script checked");
+          }}>
+            Check my script <Wand2 size={15} />
           </Button>
         </div>
       </Card>
@@ -154,7 +159,7 @@ export function Studio() {
               <strong>There is not enough draft to check yet.</strong>
               <p>Write at least 40 words and the check will have something to work with.</p>
             </div>
-            <Button variant="secondary" onClick={() => setStage("Draft")}>Back to the draft</Button>
+            <Button variant="secondary" onClick={() => setStage("Script")}>Back to the script</Button>
           </Card>
         )}
 
@@ -167,7 +172,7 @@ export function Studio() {
               It never predicts how the piece will perform.
             </p>
             <Button onClick={() => { dispatch({ type: "runCheck", pieceId: piece.id }); flash("Checked"); }}>
-              <Wand2 size={16} /> Check my draft
+              <Wand2 size={16} /> Check my script
             </Button>
           </Card>
         )}
@@ -198,7 +203,7 @@ export function Studio() {
           )}
 
           <div className="studio-actions">
-            <Button variant="secondary" onClick={() => setStage("Draft")}><PenSquare size={15} /> Revise the draft</Button>
+            <Button variant="secondary" onClick={() => setStage("Script")}><PenSquare size={15} /> Revise the script</Button>
             <Button onClick={() => setStage("Publish")}>Go to publish <ArrowRight size={15} /></Button>
           </div>
         </>}
@@ -224,6 +229,14 @@ export function Studio() {
               </span>
               <ExternalLink size={15} />
             </a>
+          )}
+          {piece.publishedMetrics && (
+            <div className="published-snapshot">
+              <div><span className="card-kicker">Demo engagement snapshot</span><small>Mock values for this frontend prototype</small></div>
+              <span><Eye size={15}/><strong>{compactNumber(piece.publishedMetrics.views)}</strong><small>views</small></span>
+              <span><Heart size={15}/><strong>{compactNumber(piece.publishedMetrics.likes)}</strong><small>likes</small></span>
+              <span><MessageCircle size={15}/><strong>{compactNumber(piece.publishedMetrics.comments)}</strong><small>comments</small></span>
+            </div>
           )}
           <div className="studio-actions">
             <Button onClick={() => navigate(paths.plan)}>Back to the plan <ArrowRight size={15} /></Button>
@@ -253,7 +266,7 @@ export function Studio() {
           )}
 
           <div className="studio-actions">
-            <Button onClick={() => setConfirming(true)}><Rocket size={16} /> I published it</Button>
+            <Button onClick={() => setConfirming(true)}><Rocket size={16} /> Add published post</Button>
             {!check && draftReady && (
               <Button variant="secondary" onClick={() => setStage("Check")}>Run the check first</Button>
             )}
@@ -263,15 +276,13 @@ export function Studio() {
     )}
 
     {confirming && (
-      <Modal title="Mark as published" onClose={() => setConfirming(false)}>
+      <Modal title="Add your published post" onClose={() => setConfirming(false)}>
         <p className="modal-lead">
-          Creator Compass cannot see your {(state.profile!.platforms ?? [state.profile!.platform]).join(" or ")} account, so this is your word —
-          and your word is enough. Paste the link if you have it and this piece becomes a record you
-          can open again, not just a tick.
+          Paste the YouTube or Instagram URL. We will save it with the piece and create a sample engagement snapshot for this prototype.
         </p>
 
         <label className="field">
-          <span className="field-label">Link to the post <em className="field-optional">optional</em></span>
+          <span className="field-label">YouTube or Instagram URL</span>
           <input
             autoFocus
             value={link}
@@ -281,9 +292,9 @@ export function Studio() {
             onChange={(event) => setLink(event.target.value)}
           />
           <small className="field-note">
-            {state.profile!.platform === "YouTube"
-              ? "We read the title and thumbnail straight from YouTube — no account connected."
-              : "Stored on this device so you can jump back to it later."}
+            {link && looksLikeUrl(link) && !["YouTube", "Instagram"].includes(detectPlatform(link))
+              ? "Use a YouTube or Instagram post URL."
+              : "Prototype mode: the engagement values shown after saving are mock data, not live platform analytics."}
           </small>
         </label>
 
@@ -291,8 +302,8 @@ export function Studio() {
           <Button variant="ghost" onClick={() => setConfirming(false)}>Not yet</Button>
           <Button
             loading={fetching}
+            disabled={!looksLikeUrl(link) || !["YouTube", "Instagram"].includes(detectPlatform(link))}
             onClick={async () => {
-              // The link is a bonus, never a gate: a failed lookup still publishes.
               let meta = null;
               if (looksLikeUrl(link)) {
                 setFetching(true);
@@ -306,6 +317,7 @@ export function Studio() {
                 url: meta?.url ?? null,
                 title: meta?.title ?? null,
                 thumb: meta?.thumbnail ?? null,
+                metrics: meta?.metrics ?? null,
               });
               setConfirming(false);
               setLink("");
@@ -319,6 +331,10 @@ export function Studio() {
     )}
 
   </>;
+}
+
+function compactNumber(value: number) {
+  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 function Dimension({ label, item }: { label: string; item: CheckDimension }) {

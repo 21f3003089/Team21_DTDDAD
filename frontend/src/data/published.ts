@@ -1,4 +1,4 @@
-import type { Platform } from "../types";
+import type { Platform, PublishedMetrics } from "../types";
 
 /**
  * Reading a published post back from its link.
@@ -14,10 +14,9 @@ import type { Platform } from "../types";
  * endpoint rather than assumed — most oEmbed providers do *not* send that
  * header, and Instagram's has required an app token since 2020.
  *
- * **Instagram** therefore gets the link stored and nothing fetched. Guessing at
- * a thumbnail would mean scraping, which needs a paid proxy, a server to hold
- * the token, and a fight with the platform's terms. Not worth it to avoid one
- * paste.
+ * Engagement is intentionally demo data in this frontend prototype. It is
+ * derived from the URL so it stays stable and lets the complete reporting flow
+ * be tested without pretending a platform account is connected.
  *
  * Every fetch here is optional and best-effort: offline, blocked or rate
  * limited, the link is still saved and the app carries on.
@@ -29,8 +28,9 @@ export interface PublishedMeta {
   title: string | null;
   author: string | null;
   thumbnail: string | null;
-  /** False when we only have the link — offline, or a platform we cannot read. */
+  /** False when the optional YouTube title/thumbnail lookup did not complete. */
   enriched: boolean;
+  metrics: PublishedMetrics | null;
 }
 
 const YOUTUBE_ID =
@@ -62,6 +62,18 @@ export function normaliseUrl(value: string): string {
   return trimmed.startsWith("http") ? trimmed : `https://${trimmed}`;
 }
 
+function demoMetrics(url: string): PublishedMetrics {
+  const seed = [...url].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 17);
+  const views = 420 + seed % 12800;
+  return {
+    views,
+    likes: Math.max(18, Math.round(views * (0.035 + (seed % 35) / 1000))),
+    comments: Math.max(3, Math.round(views * (0.004 + (seed % 9) / 1000))),
+    collectedAt: new Date().toISOString(),
+    source: "Prototype demo",
+  };
+}
+
 /**
  * Best-effort metadata for a published link.
  *
@@ -82,6 +94,7 @@ export async function readPublished(rawUrl: string): Promise<PublishedMeta> {
     // request fails — images are not subject to the CORS rules fetch obeys.
     thumbnail: id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null,
     enriched: false,
+    metrics: demoMetrics(url),
   };
 
   if (platform !== "YouTube") return base;
@@ -99,6 +112,7 @@ export async function readPublished(rawUrl: string): Promise<PublishedMeta> {
       author: data.author_name ?? null,
       thumbnail: data.thumbnail_url ?? base.thumbnail,
       enriched: Boolean(data.title),
+      metrics: base.metrics,
     };
   } catch {
     return base;

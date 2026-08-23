@@ -98,7 +98,7 @@ function gather(state: CompassState, type: MilestoneType): Evidence {
       };
     case "draft": {
       const drafted = pieces.filter((piece) => piece.draft.trim().split(/\s+/).length >= 40);
-      return { count: drafted.length, label: (n) => `Draft written for “${drafted[n]?.title ?? ""}”` };
+      return { count: drafted.length, label: (n) => `Script written for “${drafted[n]?.title ?? ""}”` };
     }
     case "review": {
       const checked = pieces.filter((piece) => piece.check);

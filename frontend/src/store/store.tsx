@@ -7,7 +7,7 @@ import { newId } from "../data/ids";
 import { scoreTake } from "../data/practice";
 import type {
   ArchivedCycle, CompassState, DomainEvent, EventType, Idea, IdeaAngle,
-  Piece, PracticeTake, Profile, PulseSignal,
+  Piece, PracticeTake, Profile, PublishedMetrics, PulseSignal,
 } from "../types";
 import { milestoneStates, cycleComplete } from "./completion";
 
@@ -55,7 +55,7 @@ type Action =
   | { type: "reopenIdea"; ideaId: string }
   | { type: "saveDraft"; pieceId: string; draft: string }
   | { type: "runCheck"; pieceId: string }
-  | { type: "publish"; pieceId: string; selfReported?: boolean; url?: string | null; title?: string | null; thumb?: string | null }
+  | { type: "publish"; pieceId: string; selfReported?: boolean; url?: string | null; title?: string | null; thumb?: string | null; metrics?: PublishedMetrics | null }
   | { type: "unpublish"; pieceId: string }
   | { type: "recordTake"; seconds: number; pieceId: string | null }
   | { type: "writeReflection"; week: number; prompt: string; body: string }
@@ -219,6 +219,7 @@ function reducer(state: CompassState, action: Action): CompassState {
         publishedUrl: null,
         publishedTitle: null,
         publishedThumb: null,
+        publishedMetrics: null,
       };
       const next: CompassState = {
         ...state,
@@ -297,6 +298,7 @@ function reducer(state: CompassState, action: Action): CompassState {
                 publishedUrl: action.url ?? null,
                 publishedTitle: action.title ?? null,
                 publishedThumb: action.thumb ?? null,
+                publishedMetrics: action.metrics ?? null,
               }
             : item,
         ),
@@ -310,7 +312,7 @@ function reducer(state: CompassState, action: Action): CompassState {
         ...state,
         pieces: state.pieces.map((piece) =>
           piece.id === action.pieceId
-            ? { ...piece, publishedAt: null, selfReported: false, publishedUrl: null, publishedTitle: null, publishedThumb: null }
+            ? { ...piece, publishedAt: null, selfReported: false, publishedUrl: null, publishedTitle: null, publishedThumb: null, publishedMetrics: null }
             : piece,
         ),
         ideas: state.ideas.map((idea) =>

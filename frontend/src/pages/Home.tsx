@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Settings2, Sparkles, X,
+  AlertTriangle, ArrowRight, BarChart3, CalendarDays, Check, Clock3, Eye, Flame, Heart, LifeBuoy, MessageCircle, Mic, PartyPopper, Settings2, Sparkles, X,
 } from "lucide-react";
 import { Button, Card, EmptyState, Meter, PageHeader } from "../components/ui";
 import { SCORE_LABELS } from "../data/practice";
@@ -39,6 +39,13 @@ export function Home() {
   const nextRoute = view.next ? routeForNext(view.next, state) : paths.plan;
   const nextReason = view.next ? reasonForNext(view.next, state) : "Your plan is ready when you are.";
   const overloaded = view.capacity.filter((day) => day.overloaded);
+  const measuredPieces = state.pieces.filter((piece) => piece.publishedAt && piece.publishedMetrics);
+  const engagement = measuredPieces.reduce((total, piece) => ({
+    views: total.views + (piece.publishedMetrics?.views ?? 0),
+    likes: total.likes + (piece.publishedMetrics?.likes ?? 0),
+    comments: total.comments + (piece.publishedMetrics?.comments ?? 0),
+  }), { views: 0, likes: 0, comments: 0 });
+  const maxViews = Math.max(...measuredPieces.map((piece) => piece.publishedMetrics?.views ?? 0), 1);
 
   return <div className="home">
     <PageHeader
@@ -136,6 +143,29 @@ export function Home() {
     </section>
 
     <div className="home-grid">
+      {measuredPieces.length > 0 && (
+        <Card className="home-performance">
+          <header>
+            <div><span className="card-kicker">Demo performance</span><h3>Since you started</h3></div>
+            <span className="demo-badge"><Sparkles size={12}/> Mock data</span>
+          </header>
+          <div className="performance-metrics">
+            <span><Eye size={16}/><small>Views</small><strong>{compactNumber(engagement.views)}</strong></span>
+            <span><Heart size={16}/><small>Likes</small><strong>{compactNumber(engagement.likes)}</strong></span>
+            <span><MessageCircle size={16}/><small>Comments</small><strong>{compactNumber(engagement.comments)}</strong></span>
+            <span><BarChart3 size={16}/><small>Engagement</small><strong>{engagement.views ? `${(((engagement.likes + engagement.comments) / engagement.views) * 100).toFixed(1)}%` : "—"}</strong></span>
+          </div>
+          <div className="performance-chart" aria-label="Demo views by published piece">
+            {measuredPieces.map((piece, index) => (
+              <div key={piece.id} title={`${piece.title}: ${piece.publishedMetrics!.views.toLocaleString()} demo views`}>
+                <span style={{ height: `${Math.max(14, (piece.publishedMetrics!.views / maxViews) * 100)}%` }}/>
+                <small>{index + 1}</small>
+              </div>
+            ))}
+          </div>
+          <p>Each bar is a published piece. These stable sample values demonstrate how connected analytics could look later.</p>
+        </Card>
+      )}
       <Card className="home-today">
         <div className="card-heading">
           <div><span className="card-kicker">Today</span><h3>{formatLongDate(today)}</h3></div>
@@ -165,7 +195,7 @@ export function Home() {
           <p>{view.piece.format}</p>
           <ul className="piece-checklist">
             <li className={view.piece.draft.trim().split(/\s+/).filter(Boolean).length >= 40 ? "done" : ""}>
-              <Check size={13} /> Draft written
+              <Check size={13} /> Script written
             </li>
             <li className={view.piece.check ? "done" : ""}><Check size={13} /> Checked</li>
             <li className={view.piece.publishedAt ? "done" : ""}><Check size={13} /> Published</li>
@@ -194,6 +224,10 @@ export function Home() {
       }}/>
     )}
   </div>;
+}
+
+function compactNumber(value: number) {
+  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {

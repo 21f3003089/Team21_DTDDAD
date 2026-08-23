@@ -126,6 +126,16 @@ export interface Piece {
   publishedUrl: string | null;
   publishedTitle: string | null;
   publishedThumb: string | null;
+  /** Demo engagement generated when the published URL was added. */
+  publishedMetrics?: PublishedMetrics | null;
+}
+
+export interface PublishedMetrics {
+  views: number;
+  likes: number;
+  comments: number;
+  collectedAt: string;
+  source: "Prototype demo";
 }
 
 export interface CycleWeek { week: number; title: string; outcome: string; focus: string }

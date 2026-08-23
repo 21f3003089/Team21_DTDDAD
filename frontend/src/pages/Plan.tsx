@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, CalendarPlus, Check, ChevronDown, Clock3, Lightbulb, Lock,
@@ -72,19 +73,21 @@ export function Plan() {
       <span>{state.profile!.days.join(", ")}</span>
     </div>
 
-    <Card className="plan-goal">
-      <div>
-        <span className="card-kicker">Working towards</span>
-        <h2>{cycle.goal}</h2>
-      </div>
-      <Meter value={requiredDone} total={requiredTotal} label="Milestones" />
-    </Card>
+    <div className="plan-tools">
+      <Card className="plan-goal">
+        <div>
+          <span className="card-kicker">Working towards</span>
+          <h2>{cycle.goal}</h2>
+        </div>
+        <Meter value={requiredDone} total={requiredTotal} label="Milestones" />
+      </Card>
 
-    {!view.status?.needsReview && view.next && <Card className="planner-control">
-      <div className="planner-control__icon"><CalendarPlus size={20}/></div>
-      <div><span className="card-kicker">Flexible planner</span><strong>Plans change. The sequence should change with them.</strong><p>Move any task and Creator Compass previews every connected date before applying it.</p></div>
-      <Button variant="secondary" onClick={() => setAdjusting(view.next)}>Adjust next task</Button>
-    </Card>}
+      {!view.status?.needsReview && view.next && <Card className="planner-control">
+        <div className="planner-control__icon"><CalendarPlus size={20}/></div>
+        <div><span className="card-kicker">Flexible planner</span><strong>Plans change. The sequence should change with them.</strong><p>Move a task and preview every connected date.</p></div>
+        <Button variant="secondary" onClick={() => setAdjusting(view.next)}>Adjust next task</Button>
+      </Card>}
+    </div>
 
     {view.status?.needsReview && (
       <Card className="plan-complete">
@@ -233,7 +236,7 @@ function ScheduleDialog({ item, state, onClose, onConfirm }: {
   const doneIds = useMemo(() => new Set(snapshot(state).states.filter((entry) => entry.done).map((entry) => entry.milestone.id)), [state]);
   const preview = useMemo(() => previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: item.milestone.id, targetDate: date, maxDate }), [date, doneIds, item.milestone.id, maxDate, state.cycle, state.profile]);
 
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="modal schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-title">
       <header className="modal__head"><h2 id="schedule-title">Adjust the connected plan</h2><button onClick={onClose} aria-label="Close"><X size={17}/></button></header>
       <div className="modal__body">
@@ -246,5 +249,5 @@ function ScheduleDialog({ item, state, onClose, onConfirm }: {
         <div className="modal-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={Boolean(preview.error) || preview.changes.length === 0} onClick={() => onConfirm(preview.changes)}>Confirm connected changes</Button></div>
       </div>
     </section>
-  </div>;
+  </div>, document.body);
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Settings2, Sparkles, X,
@@ -212,7 +213,7 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
   const preview = previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: first.milestone.id, targetDate, maxDate, lighten: mode === "lighten" });
   const recoveredDates = [...new Set(view.overdue.map((item) => item.milestone.scheduledFor).filter((date): date is string => Boolean(date)))];
 
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="modal modal--wide recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
       <header className="modal__head"><h2 id="recovery-title">Build your comeback plan</h2><button onClick={onClose} aria-label="Close"><X size={17}/></button></header>
       <div className="modal__body">
@@ -227,7 +228,7 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
         <div className="modal-actions"><Button variant="ghost" onClick={onClose}>Not now</Button><Button disabled={Boolean(preview.error)} onClick={() => onApply(preview.changes, preview.deferredIds, recoveredDates)}>Use this comeback plan</Button></div>
       </div>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 /**

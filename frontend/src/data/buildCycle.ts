@@ -178,10 +178,10 @@ const WEEK_PLANS: { spec: Spec[]; week: CycleWeek }[] = [
 
 export const CYCLE_DAYS = 28;
 
-export function scheduleMilestones(milestones: Milestone[], profile: Profile, startedAt: Date): Milestone[] {
+export function scheduleMilestones(milestones: Milestone[], profile: Profile, startedAt: Date, excluded = new Set<string>()): Milestone[] {
   const wanted = new Set(profile.days.map((day) => WEEKDAY_INDEX[day]));
   const queues = new Map<number, Milestone[]>();
-  milestones.filter((milestone) => !milestone.scheduledFor)
+  milestones.filter((milestone) => !milestone.scheduledFor && !excluded.has(milestone.id))
     .forEach((milestone) => queues.set(milestone.week, [...(queues.get(milestone.week) ?? []), milestone]));
 
   for (let offset = 0; offset < CYCLE_DAYS; offset += 1) {

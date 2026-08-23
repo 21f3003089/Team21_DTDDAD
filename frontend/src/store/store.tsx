@@ -38,6 +38,7 @@ export const emptyState: CompassState = {
   reflections: [],
   events: [],
   excusedDays: [],
+  deferredMilestoneIds: [],
   savedSignals: [],
   onboardedAt: null,
 };
@@ -58,9 +59,8 @@ type Action =
   | { type: "unpublish"; pieceId: string }
   | { type: "recordTake"; seconds: number; pieceId: string | null }
   | { type: "writeReflection"; week: number; prompt: string; body: string }
-  | { type: "scheduleMilestone"; milestoneId: string; date: string | null; time: string | null }
+  | { type: "applySchedule"; changes: Array<{ milestoneId: string; date: string | null }>; deferredIds?: string[]; recoveredDates?: string[] }
   | { type: "saveSignal"; signal: PulseSignal }
-  | { type: "excuseDay"; date: string }
   | { type: "redeemReward"; rewardId: string; rewardName: string; cost: number }
   | { type: "rebuildSchedule" }
   | { type: "unscheduleOptional" }
@@ -170,6 +170,7 @@ function reducer(state: CompassState, action: Action): CompassState {
         profile,
         pastCycles: archived ? [...state.pastCycles, archived] : state.pastCycles,
         cycle: buildCycle(profile, number),
+        deferredMilestoneIds: [],
         // Work is history, not clutter — pieces and ideas survive the boundary.
         pieces: state.pieces,
       };
@@ -338,19 +339,25 @@ function reducer(state: CompassState, action: Action): CompassState {
       return { ...next, events: log(next, "reflection_written", `Reflected on week ${action.week}`, { week: action.week }) };
     }
 
-    case "scheduleMilestone": {
+    case "applySchedule": {
       if (!state.cycle) return state;
-      return {
+      const dates = new Set([...(state.excusedDays ?? []), ...(action.recoveredDates ?? [])]);
+      const deferred = new Set([...(state.deferredMilestoneIds ?? []), ...(action.deferredIds ?? [])]);
+      const byId = new Map(action.changes.map((item) => [item.milestoneId, item.date]));
+      const next: CompassState = {
         ...state,
+        excusedDays: [...dates],
+        deferredMilestoneIds: [...deferred],
         cycle: {
           ...state.cycle,
-          milestones: state.cycle.milestones.map((milestone) =>
-            milestone.id === action.milestoneId
-              ? { ...milestone, scheduledFor: action.date, scheduledTime: action.time }
-              : milestone,
-          ),
+          milestones: state.cycle.milestones.map((milestone) => byId.has(milestone.id)
+            ? { ...milestone, scheduledFor: byId.get(milestone.id) ?? null, scheduledTime: null }
+            : milestone),
         },
       };
+      return action.recoveredDates?.length
+        ? { ...next, events: log(next, "recovery_accepted", `Recovered ${action.changes.length} planned tasks`, { dates: action.recoveredDates.join(",") }) }
+        : next;
     }
 
     case "saveSignal": {
@@ -375,12 +382,6 @@ function reducer(state: CompassState, action: Action): CompassState {
       return { ...next, events: log(next, "idea_captured", `Saved opportunity “${idea.title}”`, { ideaId: idea.id }) };
     }
 
-    case "excuseDay": {
-      if (state.excusedDays.includes(action.date)) return state;
-      const next = { ...state, excusedDays: [...state.excusedDays, action.date] };
-      return { ...next, events: log(next, "recovery_accepted", "Took a lighter comeback plan", { date: action.date }) };
-    }
-
     case "redeemReward": {
       const next = { ...state };
       return {
@@ -401,15 +402,16 @@ function reducer(state: CompassState, action: Action): CompassState {
         : { ...milestone, scheduledFor: null, scheduledTime: null });
       return {
         ...state,
-        cycle: { ...state.cycle, milestones: scheduleMilestones(milestones, state.profile, new Date(state.cycle.startedAt)) },
+        cycle: { ...state.cycle, milestones: scheduleMilestones(milestones, state.profile, new Date(state.cycle.startedAt), new Set(state.deferredMilestoneIds ?? [])) },
       };
     }
 
     case "unscheduleOptional": {
       if (!state.cycle) return state;
       const done = new Set(milestoneStates(state).filter((item) => item.done).map((item) => item.milestone.id));
-      return { ...state, cycle: { ...state.cycle, milestones: state.cycle.milestones.map((milestone) =>
-        !milestone.required && !done.has(milestone.id) ? { ...milestone, scheduledFor: null, scheduledTime: null } : milestone) } };
+      const removed = state.cycle.milestones.filter((milestone) => !milestone.required && !done.has(milestone.id)).map((item) => item.id);
+      return { ...state, deferredMilestoneIds: [...new Set([...(state.deferredMilestoneIds ?? []), ...removed])], cycle: { ...state.cycle, milestones: state.cycle.milestones.map((milestone) =>
+        removed.includes(milestone.id) ? { ...milestone, scheduledFor: null, scheduledTime: null } : milestone) } };
     }
 
     default:
@@ -432,6 +434,7 @@ function load(): CompassState {
           migrated.cycle.milestones.map((milestone) => ({ ...milestone })),
           migrated.profile,
           new Date(migrated.cycle.startedAt),
+          new Set(migrated.deferredMilestoneIds ?? []),
         ),
       };
     }

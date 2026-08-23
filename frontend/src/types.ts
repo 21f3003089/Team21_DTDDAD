@@ -234,6 +234,8 @@ export interface CompassState {
   events: DomainEvent[];
   /** Days a recovery plan forgave, so a gap does not break the rhythm. */
   excusedDays: string[];
+  /** Optional work deliberately removed by a lighter plan. */
+  deferredMilestoneIds?: string[];
   /** Signals already saved to the Vault, so the same one is never offered twice. */
   savedSignals: string[];
   onboardedAt: string | null;

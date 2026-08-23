@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowRight, CalendarPlus, Check, ChevronDown, Clock3, Lightbulb, Lock,
+  AlertTriangle, ArrowRight, CalendarPlus, Check, ChevronDown, Clock3, Lightbulb, Lock,
   Mic, PartyPopper, PenSquare, Rocket, Search, Settings2, ShieldCheck, Sparkles,
+  X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button, Card, Meter, PageHeader, SectionTitle } from "../components/ui";
-import { formatDay, formatTime, isoDate, TYPE_COLOR, upcomingWorkingDays } from "../calendar";
+import { addDays, formatDay, formatTime, isoDate, TYPE_COLOR, upcomingWorkingDays } from "../calendar";
+import { previewCascade } from "../data/schedule";
 import { useCompass } from "../store/store";
 import { snapshot } from "../store/selectors";
 import type { MilestoneState } from "../store/completion";
@@ -42,6 +44,7 @@ export function Plan() {
   const { state, dispatch } = useCompass();
   const view = useMemo(() => snapshot(state), [state]);
   const [openWeek, setOpenWeek] = useState<number | null>(null);
+  const [adjusting, setAdjusting] = useState<MilestoneState | null>(null);
 
   const cycle = state.cycle!;
   const activeWeek = view.next?.milestone.week ?? cycle.weeks[cycle.weeks.length - 1].week;
@@ -76,6 +79,12 @@ export function Plan() {
       </div>
       <Meter value={requiredDone} total={requiredTotal} label="Milestones" />
     </Card>
+
+    {!view.status?.needsReview && view.next && <Card className="planner-control">
+      <div className="planner-control__icon"><CalendarPlus size={20}/></div>
+      <div><span className="card-kicker">Flexible planner</span><strong>Plans change. The sequence should change with them.</strong><p>Move any task and Creator Compass previews every connected date before applying it.</p></div>
+      <Button variant="secondary" onClick={() => setAdjusting(view.next)}>Adjust next task</Button>
+    </Card>}
 
     {view.status?.needsReview && (
       <Card className="plan-complete">
@@ -139,10 +148,7 @@ export function Plan() {
                     key={item.milestone.id}
                     item={item}
                     onOpen={() => navigate(item.route)}
-                    onSchedule={(date) =>
-                      dispatch({ type: "scheduleMilestone", milestoneId: item.milestone.id, date, time: null })
-                    }
-                    workingDays={state.profile!.days}
+                    onAdjust={() => setAdjusting(item)}
                   />
                 ))}
               </div>
@@ -151,18 +157,24 @@ export function Plan() {
         );
       })}
     </div>
+    {adjusting && <ScheduleDialog
+      item={adjusting}
+      state={state}
+      onClose={() => setAdjusting(null)}
+      onConfirm={(changes) => {
+        dispatch({ type: "applySchedule", changes: changes.map((item) => ({ milestoneId: item.milestoneId, date: item.to })) });
+        setAdjusting(null);
+      }}
+    />}
   </>;
 }
 
-function MilestoneRow({ item, onOpen, onSchedule, workingDays }: {
+function MilestoneRow({ item, onOpen, onAdjust }: {
   item: MilestoneState;
   onOpen: () => void;
-  onSchedule: (date: string | null) => void;
-  workingDays: string[];
+  onAdjust: () => void;
 }) {
-  const [picking, setPicking] = useState(false);
   const Icon = TYPE_ICON[item.milestone.type];
-  const options = useMemo(() => upcomingWorkingDays(workingDays, 4), [workingDays]);
   const status = item.done ? "done" : item.locked ? "locked" : "open";
 
   return (
@@ -189,7 +201,7 @@ function MilestoneRow({ item, onOpen, onSchedule, workingDays }: {
           <span className="milestone__scheduled">
             <CalendarPlus size={12} /> {formatDay(item.milestone.scheduledFor)}
             {item.milestone.scheduledTime && ` · ${formatTime(item.milestone.scheduledTime)}`}
-            <button onClick={() => onSchedule(null)}>Clear</button>
+            <button onClick={onAdjust}>Adjust</button>
           </span>
         )}
       </div>
@@ -198,27 +210,41 @@ function MilestoneRow({ item, onOpen, onSchedule, workingDays }: {
         {!item.done && !item.locked && (
           <>
             <Button variant="secondary" onClick={onOpen}>{item.actionLabel}</Button>
-            {!item.milestone.scheduledFor && (
-              <button className="milestone__plan" onClick={() => setPicking(!picking)}>
-                <CalendarPlus size={13} /> Plan it
-              </button>
-            )}
+            <button className="milestone__plan" onClick={onAdjust}><CalendarPlus size={13} /> {item.milestone.scheduledFor ? "Reschedule" : "Plan it"}</button>
           </>
         )}
-        {item.locked && <span className="milestone__lockedNote">Preview only · Today keeps the current priority clear</span>}
+        {item.locked && <><span className="milestone__lockedNote">Preview only · work unlocks in order</span><button className="milestone__plan" onClick={onAdjust}><CalendarPlus size={13}/> Adjust date</button></>}
       </div>
-
-      {picking && (
-        <div className="milestone__picker">
-          <span>Move this to one of your selected creation days:</span>
-          <div>
-            {options.map((date) => (
-              <button key={date} onClick={() => { onSchedule(date); setPicking(false); }}>{formatDay(date)}</button>
-            ))}
-            <button onClick={() => { onSchedule(isoDate(new Date())); setPicking(false); }}>Today</button>
-          </div>
-        </div>
-      )}
     </div>
   );
+}
+
+function ScheduleDialog({ item, state, onClose, onConfirm }: {
+  item: MilestoneState;
+  state: ReturnType<typeof useCompass>["state"];
+  onClose: () => void;
+  onConfirm: (changes: ReturnType<typeof previewCascade>["changes"]) => void;
+}) {
+  const today = isoDate(new Date());
+  const maxDate = isoDate(addDays(new Date(state.cycle!.endsAt), -1));
+  const nextCreationDay = upcomingWorkingDays(state.profile!.days, 1, addDays(new Date(), -1))[0] ?? today;
+  const initial = item.milestone.scheduledFor && item.milestone.scheduledFor >= today ? item.milestone.scheduledFor : nextCreationDay;
+  const [date, setDate] = useState(initial);
+  const doneIds = useMemo(() => new Set(snapshot(state).states.filter((entry) => entry.done).map((entry) => entry.milestone.id)), [state]);
+  const preview = useMemo(() => previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: item.milestone.id, targetDate: date, maxDate }), [date, doneIds, item.milestone.id, maxDate, state.cycle, state.profile]);
+
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="modal schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-title">
+      <header className="modal__head"><h2 id="schedule-title">Adjust the connected plan</h2><button onClick={onClose} aria-label="Close"><X size={17}/></button></header>
+      <div className="modal__body">
+        <p className="modal-lead">Move <strong>{item.milestone.title}</strong>. Every incomplete task that depends on it will be reflowed automatically.</p>
+        <label className="schedule-date"><span>New date</span><input type="date" value={date} min={today} max={maxDate} onChange={(event) => setDate(event.target.value)}/><small>Creation days only · no later than {formatDay(maxDate)}</small></label>
+        {preview.error ? <p className="schedule-error"><AlertTriangle size={15}/>{preview.error}</p> : <>
+          <div className="schedule-impact"><strong>{preview.changes.length || "No"} connected change{preview.changes.length === 1 ? "" : "s"}</strong><small>The order and your daily capacity stay intact.</small></div>
+          <div className="schedule-change-list">{preview.changes.map((change) => <div key={change.milestoneId}><span>{change.title}</span><small>{change.from ? formatDay(change.from) : "Unscheduled"} <ArrowRight size={11}/> {change.to ? formatDay(change.to) : "Removed"}</small></div>)}</div>
+        </>}
+        <div className="modal-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={Boolean(preview.error) || preview.changes.length === 0} onClick={() => onConfirm(preview.changes)}>Confirm connected changes</Button></div>
+      </div>
+    </section>
+  </div>;
 }

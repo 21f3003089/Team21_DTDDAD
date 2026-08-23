@@ -127,7 +127,8 @@ export function milestoneStates(state: CompassState): MilestoneState[] {
   const cycle = state.cycle;
   if (!cycle) return [];
 
-  const ordered = [...cycle.milestones].sort((a, b) => a.week - b.week || a.order - b.order);
+  const deferred = new Set(state.deferredMilestoneIds ?? []);
+  const ordered = cycle.milestones.filter((item) => !deferred.has(item.id)).sort((a, b) => a.week - b.week || a.order - b.order);
   const evidence = new Map<MilestoneType, Evidence>();
   const results: MilestoneState[] = [];
 

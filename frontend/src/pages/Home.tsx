@@ -1,11 +1,12 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Settings2, Sparkles,
+  AlertTriangle, ArrowRight, CalendarDays, Check, Clock3, Flame, LifeBuoy, Mic, PartyPopper, Settings2, Sparkles, X,
 } from "lucide-react";
 import { Button, Card, EmptyState, Meter, PageHeader } from "../components/ui";
 import { SCORE_LABELS } from "../data/practice";
-import { addDays, formatLongDate, isoDate, sameDay, TYPE_COLOR } from "../calendar";
+import { addDays, formatDay, formatLongDate, isoDate, sameDay, TYPE_COLOR, upcomingWorkingDays } from "../calendar";
+import { previewCascade } from "../data/schedule";
 import { useCompass } from "../store/store";
 import { scheduledOn, snapshot } from "../store/selectors";
 import { paths } from "../routes";
@@ -24,6 +25,8 @@ export function Home() {
   const navigate = useNavigate();
   const { state, dispatch } = useCompass();
   const view = useMemo(() => snapshot(state), [state]);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState<"move" | "lighten">("move");
 
   const today = new Date();
   const todayIso = isoDate(today);
@@ -56,11 +59,11 @@ export function Home() {
         <ArrowRight size={16} />
       </button>
     ) : view.overdue.length > 0 && (
-      <button className="home-banner home-banner--slip" onClick={() => dispatch({ type: "excuseDay", date: todayIso })}>
+      <button className="home-banner home-banner--slip" onClick={() => setRecoveryOpen(true)}>
         <LifeBuoy size={17} />
         <span>
           <strong>{view.overdue.length} thing{view.overdue.length === 1 ? "" : "s"} slipped past its day</strong>
-          <small>A plan changed, not your potential. Tap to forgive the gap and keep your rhythm intact.</small>
+          <small>A plan changed, not your potential. Review a connected comeback plan.</small>
         </span>
         <ArrowRight size={16} />
       </button>
@@ -183,6 +186,47 @@ export function Home() {
         <Button variant="ghost" onClick={() => navigate(paths.ideas)}>Capture something <ArrowRight size={14} /></Button>
       </Card>
     </div>
+    {recoveryOpen && (
+      <RecoveryDialog state={state} mode={recoveryMode} onMode={setRecoveryMode} onClose={() => setRecoveryOpen(false)} onApply={(changes, deferredIds, recoveredDates) => {
+        dispatch({ type: "applySchedule", changes: changes.map((item) => ({ milestoneId: item.milestoneId, date: item.to })), deferredIds, recoveredDates });
+        setRecoveryOpen(false);
+      }}/>
+    )}
+  </div>;
+}
+
+function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
+  state: ReturnType<typeof useCompass>["state"];
+  mode: "move" | "lighten";
+  onMode: (mode: "move" | "lighten") => void;
+  onClose: () => void;
+  onApply: (changes: ReturnType<typeof previewCascade>["changes"], deferredIds: string[], recoveredDates: string[]) => void;
+}) {
+  const view = useMemo(() => snapshot(state), [state]);
+  const first = view.overdue[0];
+  if (!first) return null;
+  const today = new Date();
+  const targetDate = upcomingWorkingDays(state.profile!.days, 1, addDays(today, -1))[0] ?? isoDate(today);
+  const maxDate = isoDate(addDays(new Date(state.cycle!.endsAt), -1));
+  const doneIds = new Set(view.states.filter((item) => item.done).map((item) => item.milestone.id));
+  const preview = previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: first.milestone.id, targetDate, maxDate, lighten: mode === "lighten" });
+  const recoveredDates = [...new Set(view.overdue.map((item) => item.milestone.scheduledFor).filter((date): date is string => Boolean(date)))];
+
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="modal modal--wide recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
+      <header className="modal__head"><h2 id="recovery-title">Build your comeback plan</h2><button onClick={onClose} aria-label="Close"><X size={17}/></button></header>
+      <div className="modal__body">
+        <p className="modal-lead"><strong>{view.overdue.length} task{view.overdue.length === 1 ? "" : "s"} slipped.</strong> Choose how much the next part of the cycle should carry.</p>
+        <div className="recovery-options">
+          <button className={mode === "move" ? "selected" : ""} onClick={() => onMode("move")}><CalendarDays size={18}/><span><strong>Move the connected plan</strong><small>Keep every task and reflow the sequence from {formatDay(targetDate)}.</small></span></button>
+          <button className={mode === "lighten" ? "selected" : ""} onClick={() => onMode("lighten")}><LifeBuoy size={18}/><span><strong>Make the cycle lighter</strong><small>Keep required work and remove remaining optional tasks.</small></span></button>
+        </div>
+        {preview.error ? <p className="schedule-error"><AlertTriangle size={15}/>{preview.error}</p> : <div className="recovery-summary"><strong>{preview.changes.length} schedule changes</strong><span>{preview.deferredIds.length ? `${preview.deferredIds.length} optional task${preview.deferredIds.length === 1 ? "" : "s"} removed · ` : ""}{recoveredDates.length} missed day{recoveredDates.length === 1 ? "" : "s"} protected</span></div>}
+        <div className="schedule-change-list">{preview.changes.slice(0, 7).map((change) => <div key={change.milestoneId}><span>{change.title}</span><small>{change.from ? formatDay(change.from) : "Unscheduled"} <ArrowRight size={11}/> {change.to ? formatDay(change.to) : "Removed"}</small></div>)}</div>
+        {preview.changes.length > 7 && <p className="recovery-more">+{preview.changes.length - 7} later changes</p>}
+        <div className="modal-actions"><Button variant="ghost" onClick={onClose}>Not now</Button><Button disabled={Boolean(preview.error)} onClick={() => onApply(preview.changes, preview.deferredIds, recoveredDates)}>Use this comeback plan</Button></div>
+      </div>
+    </section>
   </div>;
 }
 

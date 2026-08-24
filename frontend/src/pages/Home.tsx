@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, BarChart3, CalendarDays, Eye, Flame, Heart, LifeBuoy, MessageCircle, PartyPopper, Settings2, Sparkles, X,
+  AlertTriangle, ArrowRight, BarChart3, CalendarDays, Check, Eye, Flame, Heart, LifeBuoy, MessageCircle, PartyPopper, Settings2, Sparkles, X,
 } from "lucide-react";
 import { Button, Card, Meter, PageHeader } from "../components/ui";
 import { addDays, formatDay, formatLongDate, isoDate, sameDay, TYPE_COLOR, upcomingWorkingDays } from "../calendar";
@@ -26,6 +26,7 @@ export function Home() {
   const view = useMemo(() => snapshot(state), [state]);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState<"move" | "lighten">("move");
+  const [recoveryResult, setRecoveryResult] = useState<number | null>(null);
 
   const today = new Date();
   const week = Array.from({ length: 7 }, (_, index) => addDays(today, index));
@@ -35,6 +36,7 @@ export function Home() {
   const nextRoute = view.next ? routeForNext(view.next, state) : paths.plan;
   const nextReason = view.next ? reasonForNext(view.next, state) : "Your plan is ready when you are.";
   const overloaded = view.capacity.filter((day) => day.overloaded);
+  const hasUsedRecovery = state.events.some((event) => event.type === "recovery_accepted");
 
   return <div className="home">
     <PageHeader
@@ -55,6 +57,11 @@ export function Home() {
         </span>
         <ArrowRight size={16} />
       </button>
+    ) : recoveryResult !== null ? (
+      <div className="home-banner home-banner--done">
+        <Check size={17} />
+        <span><strong>Comeback plan applied</strong><small>{recoveryResult} connected task{recoveryResult === 1 ? "" : "s"} moved. Your plan and next seven days now use the new dates.</small></span>
+      </div>
     ) : view.overdue.length > 0 ? (
       <button className="home-banner home-banner--slip" onClick={() => setRecoveryOpen(true)}>
         <LifeBuoy size={17} />
@@ -64,7 +71,7 @@ export function Home() {
         </span>
         <ArrowRight size={16} />
       </button>
-    ) : view.next && (
+    ) : view.next && !hasUsedRecovery && (
       <button className="home-banner home-banner--slip" onClick={() => setRecoveryOpen(true)}>
         <LifeBuoy size={17} />
         <span>
@@ -145,6 +152,7 @@ export function Home() {
     {recoveryOpen && (
       <RecoveryDialog state={state} mode={recoveryMode} onMode={setRecoveryMode} onClose={() => setRecoveryOpen(false)} onApply={(changes, deferredIds, recoveredDates) => {
         dispatch({ type: "applySchedule", changes: changes.map((item) => ({ milestoneId: item.milestoneId, date: item.to })), deferredIds, recoveredDates });
+        setRecoveryResult(changes.length);
         setRecoveryOpen(false);
       }}/>
     )}
@@ -253,7 +261,12 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
   const targetDate = upcomingWorkingDays(state.profile!.days, 1, addDays(today, -1))[0] ?? isoDate(today);
   const maxDate = isoDate(addDays(new Date(state.cycle!.endsAt), -1));
   const doneIds = new Set(view.states.filter((item) => item.done).map((item) => item.milestone.id));
-  const preview = previewCascade({ milestones: state.cycle!.milestones, doneIds, profile: state.profile!, milestoneId: first.milestone.id, targetDate, maxDate, lighten: mode === "lighten" });
+  const recoveryMilestones = isPreview
+    ? state.cycle!.milestones.map((milestone) => milestone.id === first.milestone.id
+      ? { ...milestone, scheduledFor: isoDate(addDays(today, -1)) }
+      : milestone)
+    : state.cycle!.milestones;
+  const preview = previewCascade({ milestones: recoveryMilestones, doneIds, profile: state.profile!, milestoneId: first.milestone.id, targetDate, maxDate, lighten: mode === "lighten" });
   const recoveredDates = isPreview
     ? [first.milestone.scheduledFor ?? isoDate(addDays(today, -1))]
     : [...new Set(view.overdue.map((item) => item.milestone.scheduledFor).filter((date): date is string => Boolean(date)))];
@@ -270,7 +283,7 @@ function RecoveryDialog({ state, mode, onMode, onClose, onApply }: {
         {preview.error ? <p className="schedule-error"><AlertTriangle size={15}/>{preview.error}</p> : <div className="recovery-summary"><strong>{preview.changes.length} schedule changes</strong><span>{preview.deferredIds.length ? `${preview.deferredIds.length} optional task${preview.deferredIds.length === 1 ? "" : "s"} removed · ` : ""}{recoveredDates.length} missed day{recoveredDates.length === 1 ? "" : "s"} protected</span></div>}
         <div className="schedule-change-list">{preview.changes.slice(0, 7).map((change) => <div key={change.milestoneId}><span>{change.title}</span><small>{change.from ? formatDay(change.from) : "Unscheduled"} <ArrowRight size={11}/> {change.to ? formatDay(change.to) : "Removed"}</small></div>)}</div>
         {preview.changes.length > 7 && <p className="recovery-more">+{preview.changes.length - 7} later changes</p>}
-        <div className="modal-actions"><Button variant="ghost" onClick={onClose}>Not now</Button><Button disabled={Boolean(preview.error)} onClick={() => onApply(preview.changes, preview.deferredIds, recoveredDates)}>Use this comeback plan</Button></div>
+        <div className="modal-actions"><Button variant="ghost" onClick={onClose}>Not now</Button><Button disabled={Boolean(preview.error) || preview.changes.length === 0} onClick={() => onApply(preview.changes, preview.deferredIds, recoveredDates)}>Use this comeback plan</Button></div>
       </div>
     </section>
   </div>, document.body);
